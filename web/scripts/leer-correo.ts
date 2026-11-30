@@ -228,6 +228,10 @@ async function main() {
 }
 
 main().catch(e => {
-  console.error(`El bot del correo falló: ${e instanceof Error ? e.message : String(e)}`);
+  // imapflow guarda el motivo que dio Gmail en responseText/code; no trae la clave ni datos de tu cartera
+  const x = e as { message?: string; responseText?: string; code?: string; authenticationFailed?: boolean };
+  const motivo = [x.message ?? String(e), x.responseText, x.code, x.authenticationFailed ? 'autenticación rechazada' : '']
+    .filter(Boolean).join(' · ').slice(0, 300);
+  console.error(`El bot del correo falló: ${motivo}`);
   process.exit(1);
 });
