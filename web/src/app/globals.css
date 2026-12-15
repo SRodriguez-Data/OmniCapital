@@ -151,3 +151,58 @@ svg.lucide {
     animation: none !important;
   }
 }
+
+/* La app instalada ocupa también los bordes bajo la barra de estado. */
+:root {
+  --borde-superior: env(safe-area-inset-top, 0px);
+  --borde-inferior: env(safe-area-inset-bottom, 0px);
+}
+.acceso {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: calc(var(--borde-superior) + 10px) max(16px, env(safe-area-inset-right))
+    calc(var(--borde-inferior) + 24px) max(16px, env(safe-area-inset-left));
+}
+.acceso input { font-size: max(16px, 1rem); scroll-margin-block: 5rem; }
+.acceso section, .acceso nav { flex-shrink: 0; }
+.portada-nav {
+  padding-top: var(--borde-superior);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+@media (max-width: 767px), (pointer: coarse), (display-mode: standalone) {
+  .portada-nav, .dual > header, .investment-nav {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: white;
+  }
+  .dark :is(.portada-nav, .dual > header, .investment-nav) { background: #09090b; }
+  .portada-nav { transform: none !important; opacity: 1 !important; }
+  .portada-nav :is(button, a) { min-height: 44px; min-width: 44px; }
+  .portada-nav > div { gap: 6px; padding-inline: 12px; }
+  .portada-nav > div > div:last-child { gap: 3px; }
+  .portada-hero { padding-top: 24px; grid-template-columns: minmax(0, 1fr); }
+  .portada-hero h1 { font-size: clamp(1.85rem, 9vw, 2.6rem); line-height: 1.12; }
+  .portada-hero h1, .portada-hero p { margin-top: 16px; }
+  :is(.acceso, .portada-nav, .portada-hero h1, .dual > header) .text-transparent {
+    background: none;
+    color: #047857;
+    -webkit-text-fill-color: currentColor;
+  }
+  .dark :is(.acceso, .portada-nav, .portada-hero h1, .dual > header) .text-transparent { color: #5eead4; }
+  .dual > header { padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right)); }
+}
+@media (max-width: 374px) {
+  .portada-nav a[aria-label="OmniCapital"] > span, .dual > header h1 { display: none; }
+}
+@media (max-height: 700px) {
+  .acceso { gap: 8px; padding-block: calc(var(--borde-superior) + 4px) calc(var(--borde-inferior) + 12px); }
+  .acceso header { padding-top: 14px; }
+  .acceso h1 { margin-top: 8px; }
+  .acceso form { padding-block: 14px; }
+  .acceso form > :not(:last-child) { margin-bottom: 10px; }
+}

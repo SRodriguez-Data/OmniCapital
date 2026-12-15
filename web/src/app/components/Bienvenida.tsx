@@ -43,13 +43,14 @@ export function ProveedorBienvenida({ children }: { children: React.ReactNode })
   const reducido = useReducedMotion();
 
   useEffect(() => {
+    const movil = window.matchMedia('(max-width: 767px), (display-mode: standalone), (pointer: coarse)').matches;
     let vista = false;
     try { vista = sessionStorage.getItem(CLAVE) === '1'; } catch { /* sin almacenamiento */ }
     const t = window.setTimeout(() => {
-      setRapida(vista);
+      setRapida(vista || movil);
       setVisible(false);
       try { sessionStorage.setItem(CLAVE, '1'); } catch { /* sin almacenamiento */ }
-    }, vista ? 0 : reducido ? 700 : 2200);
+    }, vista || movil ? 0 : reducido ? 700 : 2200);
     return () => window.clearTimeout(t);
   }, [reducido]);
 
