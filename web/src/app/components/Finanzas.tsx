@@ -523,6 +523,19 @@ export default function Finanzas({ uid }: { uid: string }) {
                 }}
               >
                 <h3>Mis cuentas · CLP</h3>
+                <p>Agrega cada banco por separado. Solo necesitas un nombre.</p>
+                <div className="choices">
+                  {["Banco de Chile", "BancoEstado", "Banco Falabella", "Bci", "Itaú", "Santander"]
+                    .filter(name => !cuentas.some(c => normalizar(c.name) === normalizar(name)))
+                    .map(name => <button type="button" key={name} onClick={() => hacer(async () => {
+                      const { data } = await supabase.from("accounts")
+                        .insert({ name, type: "Banco" }).select("id").single().throwOnError();
+                      setClave("");
+                      setCuenta(data.id);
+                      await cargar();
+                      setMensaje(name + " agregado");
+                    })}>+ {name}</button>)}
+                </div>
                 {cuentas.map((a) => (
                   <p key={a.id}>
                     {a.name} · {a.type}{" "}
@@ -618,7 +631,7 @@ export default function Finanzas({ uid }: { uid: string }) {
                 {selector}
                 <p>
                   La clave permite registrar movimientos en la cuenta elegida.
-                  Al crear otra se invalida la anterior.
+                  Cada cuenta tiene su propia clave. Crear otra solo reemplaza la de esta cuenta.
                 </p>
                 {clave && (
                   <label>
@@ -632,7 +645,7 @@ export default function Finanzas({ uid }: { uid: string }) {
                 )}
                 <button
                   onClick={() => {
-                    if (confirm("¿Crear una clave e invalidar la anterior?"))
+                    if (confirm("¿Reemplazar la clave de la cuenta seleccionada?"))
                       hacer(async () =>
                         setClave((await api({ action: "rotate", account_id })).key),
                       );
@@ -642,9 +655,9 @@ export default function Finanzas({ uid }: { uid: string }) {
                 </button>
                 <button
                   onClick={() => {
-                    if (confirm("¿Revocar la clave actual?"))
+                    if (confirm("¿Revocar la clave de la cuenta seleccionada?"))
                       hacer(async () => {
-                        await api({ action: "revoke" });
+                        await api({ action: "revoke", account_id });
                         setClave("");
                         setMensaje("Clave revocada");
                       });

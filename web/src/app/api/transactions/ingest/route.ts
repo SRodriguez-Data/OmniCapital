@@ -57,15 +57,16 @@ export async function POST(request: Request) {
     }
     const body = JSON.parse(Buffer.concat(chunks).toString()) ?? {};
     if (!key) {
+      if (typeof body.account_id !== "string") return fail("Elige una cuenta.");
       if (body.action === "revoke") {
         await db
           .from("finance_keys")
           .delete()
           .eq("user_id", user_id)
+          .eq("account_id", body.account_id)
           .throwOnError();
         return json({ revoked: true });
       }
-      if (typeof body.account_id !== "string") return fail("Elige una cuenta.");
       const { data } = await db
         .from("accounts")
         .select("id")
@@ -78,7 +79,7 @@ export async function POST(request: Request) {
         const personal = randomBytes(32).toString("hex");
         await db
           .from("finance_keys")
-          .upsert({ user_id, account_id, digest: hash(personal) })
+          .upsert({ user_id, account_id, digest: hash(personal) }, { onConflict: "user_id,account_id" })
           .throwOnError();
         return json({ key: personal });
       }

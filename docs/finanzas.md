@@ -4,7 +4,7 @@ En la versión publicada con HTTPS, abre OmniCapital en Safari y usa Compartir �
 
 ## Activación para quien administra la aplicación
 
-1. En una copia de prueba de Supabase, aplicar una vez `supabase/finanzas.sql`. La migración usa una transacción y crea tablas independientes de la cartera. Si ya existe algún nombre, detenerse y revisar el conflicto.
+1. En una copia de prueba de Supabase, aplicar en orden `supabase/finanzas.sql` y `supabase/finanzas_claves_por_cuenta.sql`. La migración usa una transacción y crea tablas independientes de la cartera. Si ya existe algún nombre, detenerse y revisar el conflicto.
 2. Mantener las variables públicas actuales de Supabase. Configurar `SUPABASE_SERVICE_ROLE_KEY` únicamente en el servidor de Next, en el mismo proyecto. Nunca incluirla en el navegador, en Git ni en Atajos. La ruta usa esa clave para validar la cuenta, registrar movimientos y gestionar claves personales.
 3. En web, instalar dependencias con el archivo de bloqueo y ejecutar las pruebas y la compilación. En una vista previa con HTTPS, iniciar sesión con dos usuarios de prueba. Abrir Finanzas con ambos, registrar una compra, repetirla, confirmar la categoría y comprobar el aislamiento del historial. Probar también el acceso desde una notificación y el modo demo.
 4. Tras verificar la vista previa, aplicar la migración al proyecto de destino, configurar la variable del servidor y publicar. Para volver atrás, restaurar la versión web anterior y conservar las tablas. Revocar las claves de captura antes de desactivar el módulo.
@@ -27,7 +27,7 @@ Fecha;Glosa;Cargo;Abono
 
 ## Atajos de iPhone
 
-En Ajustes elige la cuenta de destino y crea una clave. Cópiala en ese momento. Al cambiar la clave se invalida la anterior. Para detener la captura, pulsa Revocar.
+En Ajustes elige la cuenta de destino y crea una clave. Cópiala en ese momento. Usa una clave distinta por cuenta. Al cambiarla se invalida solo la anterior de esa cuenta. Para detener la captura, pulsa Revocar.
 
 En Atajos, crea una automatización para el aviso bancario. Usa Obtener contenido de URL con la dirección HTTPS de tu app seguida de `/api/transactions/ingest`, método POST, encabezado `X-API-Key` con la clave personal y cuerpo JSON. Envía solo los datos de un movimiento.
 
