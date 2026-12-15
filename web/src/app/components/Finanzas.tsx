@@ -176,7 +176,7 @@ export default function Finanzas({ uid }: { uid: string }) {
                     movement: r.id,
                     category: c.id,
                     pattern: r.type + ":" + patron(r.raw_description),
-                    remember: recordar,
+                    remember: recordar && c.code !== "internal" && !r.raw_description.includes(" · ref "),
                   })
                   .throwOnError();
                 setMovimientos((prev) =>
@@ -205,12 +205,14 @@ export default function Finanzas({ uid }: { uid: string }) {
       (x) => x.classification_status === "needs_review",
     ),
     primero = pendientes[0];
-  const actual = rows.filter((x) => x.date.startsWith(mes)),
+  const interna = cats.find(c => c.code === "internal")?.id;
+  const externos = rows.filter(x => x.category_id !== interna);
+  const actual = externos.filter((x) => x.date.startsWith(mes)),
     tot = resumen(actual);
   const prev = new Date(mes + "-01T12:00:00Z");
   prev.setUTCMonth(prev.getUTCMonth() - 1);
   const antes = resumen(
-    rows.filter((x) => x.date.startsWith(prev.toISOString().slice(0, 7))),
+    externos.filter((x) => x.date.startsWith(prev.toISOString().slice(0, 7))),
   );
   const gastos = cats
     .map((c) => ({
@@ -468,6 +470,7 @@ export default function Finanzas({ uid }: { uid: string }) {
               {!!preview.length && (
                 <>
                   <h3>Comprueba las entradas y salidas</h3>
+                  <p>Verifica la cuenta seleccionada. Si el dinero pasó entre cuentas tuyas, elige «Entre mis cuentas» al confirmar la categoría para excluirlo del balance.</p>
                   <div className="preview">
                     {preview.map((x, i) => (
                       <label key={i}>

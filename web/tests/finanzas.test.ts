@@ -90,3 +90,22 @@ test("rechaza fechas y montos inválidos", () => {
     leer("Fecha;Glosa;Cargo;Abono\n15/12/2026;Doble;200;300"),
   );
 });
+
+test("Banco de Chile: monto repetido en el cuerpo y tabla, destino Falabella",()=>{
+ const x=leer("Le ha transferido $4.000, Datos de la transferencia RUT 12345678-9 Cuenta 000111222 Banco Banco Falabella Fecha 02/06/2026 Monto $4.000 ID TEF_SIMULADO1")[0]
+ assert.equal(x.amount,4000)
+ assert.equal(x.type,"income")
+ assert.equal(x.date,"2026-06-02")
+ assert.match(x.raw_description,/Banco Falabella/)
+ assert.doesNotMatch(x.raw_description,/12345678|000111222/)
+})
+test("Dos avisos por el mismo monto pueden ser movimientos diferentes",()=>{
+ const recibido=comprobante("Ha instruido una transferencia de fondos a su cuenta Banco de destino Banco Estado Monto transferencia $2.500 Fecha 01-06-2026 Número de operación 123456")
+ const enviado=comprobante("Acabas de realizar una Transferencia Electrónica Monto transferido: $2.500 Desde: N° de TEF: 765432 Fecha y Hora de TEF: 01/06/2026 10:00 Hacia: Nombre Ejemplo")
+ assert.equal(recibido.type,"income")
+ assert.equal(enviado.type,"transfer")
+ assert.equal(enviado.amount,recibido.amount)
+ assert.match(recibido.raw_description,/BancoEstado/)
+ assert.doesNotMatch(enviado.raw_description,/Ejemplo/)
+ assert.throws(()=>comprobante("Le ha transferido $5.000 Datos de la transferencia Banco Banco Falabella Fecha 01/06/2026 Monto $6.000 ID TEF_SIMULADO"))
+})

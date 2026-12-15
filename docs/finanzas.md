@@ -21,7 +21,7 @@ Fecha;Glosa;Cargo;Abono
 16/12/2026;TRANSFERENCIA RECIBIDA DE ANA;;20.000
 ```
 
-- Una transferencia recibida se registra como ingreso. Una enviada cuenta como salida. Los traspasos entre tus cuentas pueden inflar ambos totales. Si importas ambos lados en el mismo mes se compensan en el neto.
+- Una transferencia recibida se registra como ingreso. Una enviada cuenta como salida. Marca cada lado de un traspaso propio como «Entre mis cuentas» para conservarlo en el historial sin contar ingresos ni gastos.
 - Se omiten coincidencias de cuenta, fecha, tipo, importe y glosa normalizada en espacios y mayúsculas. Dos compras idénticas reales necesitan glosas distintas. Una notificación con texto diferente de la cartola puede pasar como otro movimiento.
 - Desde Resumen o Historial toca una categoría para corregirla. Recordar crea una regla por tipo y glosa normalizada. La similitud usa hasta 300 ejemplos confirmados con aprendizaje activo. No se envían glosas a modelos externos.
 

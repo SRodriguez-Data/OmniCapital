@@ -58,7 +58,34 @@ function tipo(text: string, n: number): Tipo {
     return "expense";
   return "income";
 }
+// Los comprobantes describen el destino, que puede ser distinto del emisor.
+// No persistir el cuerpo del correo, nombres, RUT, números de cuenta ni firmas.
+function transferenciaBancaria(text:string): Entrada | null {
+  const s=text.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," ").toUpperCase()
+  const chile=s.includes("LE HA TRANSFERIDO") && s.includes("DATOS DE LA TRANSFERENCIA")
+  const falabella=s.includes("HA INSTRUIDO UNA TRANSFERENCIA") && s.includes("BANCO DE DESTINO")
+  const estado=s.includes("ACABAS DE REALIZAR UNA TRANSFERENCIA") && s.includes("MONTO TRANSFERIDO")
+  if(!chile&&!falabella&&!estado)return null
+  const montos=[...s.matchAll(/\$\s*(\d[\d.,]*)/g)].map(m=>pesos(m[1].replace(/[.,]$/,"")))
+  const fechas=[...s.matchAll(/\bFECHA(?: Y HORA DE TEF)?\s*:?\s*(\d{1,2}[-/]\d{1,2}[-/]20\d\d)\b/g)]
+  if(montos.length===0 || new Set(montos).size!==1 || fechas.length!==1 ||
+     [chile,falabella,estado].filter(Boolean).length!==1 ||
+     /\b(RECHAZADA|ANULADA|REVERSADA|NO REALIZADA)\b/.test(s))
+    throw Error("Pega un único comprobante confirmado con fecha y monto.")
+  const destino=estado?"BancoEstado":s.match(/\bBANCO(?: DE DESTINO)?\s*:?\s*BANCO\s*(ESTADO|FALABELLA|DE CHILE)\b/)?.[1]
+  const banco=estado||destino==="ESTADO"?"BancoEstado":destino==="FALABELLA"?"Banco Falabella":destino==="DE CHILE"?"Banco de Chile":null
+  if(!banco)throw Error("Revisa el banco de destino antes de guardar.")
+  const referencia=s.match(/\b(?:N(?:[°ºO]|UMERO)? DE (?:TEF|OPERACION)|ID)\s*:?\s*([A-Z0-9_-]{4,80})\b/)?.[1]
+  if(!referencia)throw Error("Falta la referencia de la operación.")
+  const glosa=estado?"Transferencia enviada desde BancoEstado":"Transferencia recibida en "+banco
+  return validar({date:fecha(fechas[0][1]),amount:montos[0],type:estado?"transfer":"income",raw_description:glosa+" · ref "+referencia.slice(-6)})
+}
+
 export function comprobante(text: string): Entrada {
+  const transferencia = transferenciaBancaria(text)
+  if (transferencia) return transferencia
+  if (/\b(RUT|CUENTA DE DESTINO|NUMERO DE CUENTA)\b/.test(normalizar(text)))
+    throw Error("Formato bancario desconocido. Ingresa solo la fecha, glosa y monto.")
   const date = text.match(
     /\b(?:20\d\d[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]20\d\d)\b/,
   )?.[0];
@@ -140,6 +167,8 @@ export function filas(rows: unknown[][]) {
   return out;
 }
 export function leer(text: string) {
+  const transferencia=transferenciaBancaria(text)
+  if(transferencia)return [transferencia]
   const { data, errors } = Papa.parse<string[]>(text.trim(), {
     skipEmptyLines: "greedy",
     delimitersToGuess: [";", "\t", ",", "|"],
