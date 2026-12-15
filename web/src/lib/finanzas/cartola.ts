@@ -81,8 +81,24 @@ function transferenciaBancaria(text:string): Entrada | null {
   return validar({date:fecha(fechas[0][1]),amount:montos[0],type:estado?"transfer":"income",raw_description:glosa+" · ref "+referencia.slice(-6)})
 }
 
+// Avisos de débito y Rutpay. Conservar solo el comercio y la hora, nunca el titular o la tarjeta.
+function compraBancaria(text: string): Entrada | null {
+  const s = text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").toUpperCase();
+  if (!/COMPRA(?: E-COMMERCE)? POR \$/.test(s) || !/ASOCIAD[AO] A SU (?:TARJETA|CUENTARUT)/.test(s)) return null;
+  const compra = s.match(/COMPRA(?: E-COMMERCE)? POR \$\s*([\d.]+) EN (.{1,120}?) ASOCIAD[AO] A SU (?:TARJETA DE DEBITO|CUENTARUT)[^$]{0,65}?EL DIA (\d\d[-/]\d\d[-/]20\d\d) A LAS ((?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?)\b/);
+  if (!compra || s.split("$").length !== 2 || /\b(?:RUT|CUENTA|TARJETA)\b|\d{7,}|@/.test(compra[2]))
+    throw Error("Revisa los datos de la compra e ingresa solo el comercio, fecha y monto.");
+  return validar({date:fecha(compra[3]),type:"expense",amount:pesos(compra[1]),raw_description:compra[2]+" · ref "+compra[4]});
+}
+
+function aviso(text: string) {
+  if (/\b(?:RECHAZAD[AO]|ANULAD[AO]|REVERSAD[AO]|DENEGAD[AO]|NO REALIZAD[AO]|SALDO INSUFICIENTE)\b/.test(normalizar(text)))
+    throw Error("Comprueba el estado de la operación antes de registrarla.");
+  return compraBancaria(text) ?? transferenciaBancaria(text);
+}
+
 export function comprobante(text: string): Entrada {
-  const transferencia = transferenciaBancaria(text)
+  const transferencia = aviso(text)
   if (transferencia) return transferencia
   if (/\b(RUT|CUENTA DE DESTINO|NUMERO DE CUENTA)\b/.test(normalizar(text)))
     throw Error("Formato bancario desconocido. Ingresa solo la fecha, glosa y monto.")
@@ -167,8 +183,11 @@ export function filas(rows: unknown[][]) {
   return out;
 }
 export function leer(text: string) {
-  const transferencia=transferenciaBancaria(text)
-  if(transferencia)return [transferencia]
+  const encabezado = text.trim().split(/\r?\n/, 1)[0];
+  if (!(/[;,\t|]/.test(encabezado) && /\bFECHA\b/.test(normalizar(encabezado)))) {
+    const movimiento = aviso(text);
+    if (movimiento) return [movimiento];
+  }
   const { data, errors } = Papa.parse<string[]>(text.trim(), {
     skipEmptyLines: "greedy",
     delimitersToGuess: [";", "\t", ",", "|"],

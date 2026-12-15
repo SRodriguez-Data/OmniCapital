@@ -4,7 +4,7 @@ import { ChartPie, ListFilter, Settings2, FileUp, Plus } from "lucide-react";
 import { supabase, cabecerasConSesion } from "@/lib/supabase";
 import {
   patron,
-  resumen,
+  admiteRegla,
   normalizar,
   type Entrada,
   type Movimiento,
@@ -13,6 +13,9 @@ import {
   type Tipo,
 } from "@/lib/finanzas/motor";
 import { filas, hoy, leer } from "@/lib/finanzas/cartola";
+
+import { PanelMensual, Periodo, nombreMes, type Filtro } from "./PanelMensual";
+import { desplazar } from "@/lib/finanzas/panel";
 
 const tipos = {
   expense: "Gasto",
@@ -53,16 +56,18 @@ export default function Finanzas({ uid }: { uid: string }) {
   const [cuenta, setCuenta] = useState(""),
     [texto, setTexto] = useState(""),
     [preview, setVistaPrevia] = useState<Entrada[]>([]);
-  const [recordar, setRecordar] = useState(true),
-    [clave, setClave] = useState("");
+  const [clave, setClave] = useState("");
   const [q, setBusqueda] = useState(""),
     [tipo, setTipo] = useState(""),
     [cat, setCategoria] = useState(""),
     [banco, setBanco] = useState("");
+  const [todo, setTodo] = useState(false);
+  const [abierto, abrir] = useState("");
   const [soloPendientes, setSoloPendientes] = useState(false);
   const [limite, setLimite] = useState(60);
   const [edit, setEdicion] = useState<Categoria>();
-  const account_id = cuenta || cuentas.find(a=>a.name==="Principal")?.id || cuentas[0]?.id;
+  const account_id =
+    cuenta || cuentas.find((a) => a.name === "Principal")?.id || cuentas[0]?.id;
   const cargar = useCallback(async () => {
     const [a, k] = await Promise.all([
       supabase
@@ -144,6 +149,8 @@ export default function Finanzas({ uid }: { uid: string }) {
     return hacer(async () => {
       const data = await api({ account_id, rows: entries });
       ir(1);
+      setTodo(true);
+      abrir("");
       setVistaPrevia([]);
       setTexto("");
       setBusqueda("");
@@ -158,84 +165,120 @@ export default function Finanzas({ uid }: { uid: string }) {
     });
   }
   function corregir(r: Movimiento) {
-    const comercioIdentificado = r.type === "expense" && !!patron(r.raw_description)
-      && !r.raw_description.includes(" · ref ")
-      && !/^(WEBPAY|COMPRA CON DEBITO|MERCADO PAGO|MERPAGO|PRONTOPAGA)$/.test(normalizar(r.raw_description));
+    const comercioIdentificado = admiteRegla(r);
     return (
-      <div className="choices">
-        {comercioIdentificado && <label>
-          <input
-            type="checkbox"
-            checked={recordar}
-            onChange={(e) => setRecordar(e.target.checked)}
-          />{" "}
-          Recordar siempre para este comercio
-        </label>}
-        {cats.map((c) => (
-          <button
-            key={c.id}
-            onClick={() =>
-              hacer(async () => {
-                await supabase
-                  .rpc("finance_confirm", {
-                    movement: r.id,
-                    category: c.id,
-                    pattern: r.type + ":" + patron(r.raw_description),
-                    remember: comercioIdentificado && recordar && c.code !== "internal",
-                  })
-                  .throwOnError();
-                setMovimientos((prev) =>
-                  prev.map((x) =>
-                    x.id === r.id
-                      ? {
-                          ...x,
-                          category_id: c.id,
-                          classification_status: "confirmed",
-                          confidence_score: 1,
-                        }
-                      : x,
-                  ),
-                );
-                setMensaje("Categoría confirmada · " + c.name);
+      <form
+        className="fix-category"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const data = new FormData(e.currentTarget);
+          const c = cats.find((c) => c.id === data.get("categoria"));
+          if (!c) return;
+          const remember =
+            comercioIdentificado &&
+            data.has("recordar") &&
+            c.code !== "internal";
+          hacer(async () => {
+            await supabase
+              .rpc("finance_confirm", {
+                movement: r.id,
+                category: c.id,
+                pattern: r.type + ":" + patron(r.raw_description),
+                remember,
               })
-            }
-          >
-            {c.icon} {c.name}
-          </button>
-        ))}
-      </div>
+              .throwOnError();
+            setMovimientos((prev) =>
+              prev.map((x) =>
+                x.id === r.id
+                  ? {
+                      ...x,
+                      category_id: c.id,
+                      classification_status: "confirmed",
+                      confidence_score: 1,
+                    }
+                  : x,
+              ),
+            );
+            abrir("");
+            setMensaje(
+              "Categoría guardada · " +
+                c.name +
+                (remember ? " · Regla guardada para futuras compras" : ""),
+            );
+          });
+        }}
+      >
+        <label>
+          Categoría
+          <select name="categoria" defaultValue={r.category_id} required>
+            {cats.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.icon} {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {comercioIdentificado && (
+          <label className="review-filter">
+            <input type="checkbox" name="recordar" defaultChecked />
+            Recordar para futuras compras en este comercio
+          </label>
+        )}
+        <button className="primary" type="submit">
+          Guardar categoría
+        </button>
+      </form>
     );
   }
-  const pendientes = rows.filter(
-      (x) => x.classification_status === "needs_review",
-    ),
-    primero = pendientes[0];
-  const interna = cats.find(c => c.code === "internal")?.id;
-  const externos = rows.filter(x => x.category_id !== interna);
-  const actual = externos.filter((x) => x.date.startsWith(mes)),
-    tot = resumen(actual);
-  const prev = new Date(mes + "-01T12:00:00Z");
-  prev.setUTCMonth(prev.getUTCMonth() - 1);
-  const antes = resumen(
-    externos.filter((x) => x.date.startsWith(prev.toISOString().slice(0, 7))),
-  );
-  const gastos = cats
-    .map((c) => ({
-      ...c,
-      sum: resumen(actual.filter((r) => r.category_id === c.id)).gastos,
-    }))
-    .filter((c) => c.sum)
-    .sort((a, b) => b.sum - a.sum);
-  const lista = rows.filter(
-    (x) =>
-      (!soloPendientes || x.classification_status === "needs_review") &&
-      (!tipo || tipo === x.type) &&
-      (!cat || cat === x.category_id) &&
-      (!banco || banco === x.account_id) &&
-      normalizar(x.raw_description + " " + x.merchant_name).includes(
-        normalizar(q),
-      ),
-  );
+  const interna = cats.find((c) => c.code === "internal")?.id;
+  const desde = [
+    desplazar(hoy().slice(0, 7), -11),
+    rows.at(-1)?.date.slice(0, 7) ?? hoy().slice(0, 7),
+  ].sort()[0];
+  function cambiarMes(s: string) {
+    if (s && s < desde) return;
+    setTodo(!s);
+    if (s) periodo(s);
+    abrir("");
+    setLimite(60);
+    setMensaje("");
+  }
+  function historial(f: Filtro) {
+    setBusqueda("");
+    setTipo(f.tipo ?? "");
+    setCategoria(f.cat ?? "");
+    setBanco(f.cuenta ?? banco);
+    setSoloPendientes(!!f.pendientes);
+    setTodo(false);
+    setLimite(60);
+    abrir(f.id ?? "");
+    ir(1);
+  }
+  function coincide(x: Movimiento) {
+    if (tipo === "salidas" || tipo === "entradas")
+      return (
+        x.category_id !== interna &&
+        (x.type === "income") === (tipo === "entradas")
+      );
+    return !tipo || tipo === x.type;
+  }
+  const textoBusqueda = normalizar(q),
+    montoBusqueda = q.replace(/[$.\s]/g, "");
+  const lista =
+    tab === 1
+      ? rows.filter(
+          (x) =>
+            (todo || x.date.startsWith(mes)) &&
+            (!soloPendientes || x.classification_status === "needs_review") &&
+            coincide(x) &&
+            (!cat || cat === x.category_id) &&
+            (!banco || banco === x.account_id) &&
+            (normalizar(x.raw_description + " " + x.merchant_name).includes(
+              textoBusqueda,
+            ) ||
+              String(x.amount).includes(montoBusqueda)),
+        )
+      : [];
   const selector = (
     <label>
       Cuenta
@@ -253,19 +296,27 @@ export default function Finanzas({ uid }: { uid: string }) {
   return (
     <section className="money">
       <div className="money-title">
-        <h2>{tabs[tab] ?? "Nuevo movimiento"}</h2>
-        {tab === 0 && (
-          <input
-            aria-label="Mes"
-            type="month"
-            min="2000-01"
-            max="2099-12"
-            value={mes}
-            onChange={(e) => {
-              if (e.target.value && e.target.validity.valid)
-                periodo(e.target.value);
-            }}
+        <h2>
+          {tab === 0 ? "Mis finanzas" : (tabs[tab] ?? "Nuevo movimiento")}
+        </h2>
+        {tab < 2 && (
+          <Periodo
+            mes={tab === 1 && todo ? "" : mes}
+            desde={desde}
+            historial={tab === 1}
+            cambiar={cambiarMes}
           />
+        )}
+        {tab === 0 && (
+          <select
+            className="account-select"
+            aria-label="Cuenta o tarjeta"
+            value={banco}
+            onChange={(e) => setBanco(e.target.value)}
+          >
+            <option value="">Cuentas y tarjetas</option>
+            {elecciones(cuentas)}
+          </select>
         )}
       </div>
       {busy && <p role="status">Actualizando…</p>}
@@ -281,88 +332,44 @@ export default function Finanzas({ uid }: { uid: string }) {
       {!!cuentas.length && (
         <fieldset disabled={busy}>
           {tab === 0 && (
-            <>
-              <div className="flow">
-                <small>Balance del mes · CLP</small>
-                <strong>{dinero(tot.neto)}</strong>
-                <p>
-                  {dinero(tot.neto - antes.neto)} frente al mes anterior (
-                  {dinero(antes.neto)})
-                </p>
-                <div className="pair">
-                  <div>
-                    ↙ Entradas<b>{dinero(tot.ingresos)}</b>
-                  </div>
-                  <div>
-                    ↗ Salidas<b>{dinero(tot.gastos)}</b>
-                  </div>
-                </div>
-              </div>
-              {primero && (
-                <article className="review">
-                  <small>
-                    Tienes {pendientes.length} por confirmar · todos los meses
-                  </small>
-                  <h3>
-                    {primero.type === "income"
-                      ? "¿Qué es este ingreso?"
-                      : "¿Qué es este gasto?"}
-                  </h3>
-                  <p>
-                    {cuentas.find(a => a.id === primero.account_id)?.name} · {primero.date} · {primero.raw_description} ·{" "}
-                    <b>{dinero(primero.amount)}</b>
-                  </p>
-                  {corregir(primero)}
-                  <button className="primary" onClick={() => {
-                    setBusqueda(""); setTipo(""); setCategoria(""); setBanco("");
-                    setSoloPendientes(true); setLimite(60); ir(1);
-                  }}>Ver pendientes ({pendientes.length})</button>
-                </article>
-              )}
-              <article>
-                <h3>Salidas por categoría</h3>
-                {!gastos.length && (
-                  <p>
-                    Aún no hay salidas en este mes. Usa + o importa una cartola.
-                  </p>
-                )}
-                {gastos.map((c) => (
-                  <div key={c.id} className="bar">
-                    <div>
-                      {c.icon} {c.name} ·{" "}
-                      {Math.round((100 * c.sum) / tot.gastos)}%{" "}
-                      <b>{dinero(c.sum)}</b>
-                    </div>
-                    <div>
-                      <i
-                        style={{
-                          width: (100 * c.sum) / tot.gastos + "%",
-                          background: c.color,
-                        }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </article>
-            </>
+            <PanelMensual
+              desde={desde}
+              rows={rows}
+              cats={cats}
+              cuentas={cuentas}
+              mes={mes}
+              banco={banco}
+              cambiar={cambiarMes}
+              ver={historial}
+            />
           )}
           {tab === 1 && (
             <>
-              <article>
+              <article className="filter-card">
                 <input
                   type="search"
                   aria-label="Buscar"
-                  placeholder="Buscar comercio o glosa"
+                  placeholder="Buscar comercio, glosa o monto"
                   value={q}
                   onChange={(e) => setBusqueda(e.target.value)}
                 />
                 <div className="filters">
+                  <select
+                    aria-label="Cuenta"
+                    value={banco}
+                    onChange={(e) => setBanco(e.target.value)}
+                  >
+                    <option value="">Cuentas y tarjetas</option>
+                    {elecciones(cuentas)}
+                  </select>
                   <select
                     aria-label="Tipo"
                     value={tipo}
                     onChange={(e) => setTipo(e.target.value)}
                   >
                     <option value="">Todos los tipos</option>
+                    <option value="salidas">Salidas externas</option>
+                    <option value="entradas">Entradas externas</option>
                     {Object.entries(tipos).map(([k, v]) => (
                       <option key={k} value={k}>
                         {v}
@@ -374,64 +381,98 @@ export default function Finanzas({ uid }: { uid: string }) {
                     value={cat}
                     onChange={(e) => setCategoria(e.target.value)}
                   >
-                    <option value="">Categorías</option>
+                    <option value="">Todas las categorías</option>
                     {elecciones(cats)}
                   </select>
-                  <select
-                    aria-label="Cuenta"
-                    value={banco}
-                    onChange={(e) => setBanco(e.target.value)}
-                  >
-                    <option value="">Cuentas</option>
-                    {elecciones(cuentas)}
-                  </select>
                 </div>
-                <label className="review-filter">
-                  <input type="checkbox" checked={soloPendientes}
-                    onChange={e => { setSoloPendientes(e.target.checked); setLimite(60); }} />
-                  Solo por confirmar
-                </label>
+                <div className="line-title">
+                  <label className="review-filter">
+                    <input
+                      type="checkbox"
+                      checked={soloPendientes}
+                      onChange={(e) => {
+                        setSoloPendientes(e.target.checked);
+                        setLimite(60);
+                      }}
+                    />
+                    Solo por confirmar
+                  </label>
+                  <button
+                    onClick={() => {
+                      setBusqueda("");
+                      setCategoria("");
+                      setBanco("");
+                      setTipo("");
+                      setSoloPendientes(false);
+                      setLimite(60);
+                      abrir("");
+                    }}
+                  >
+                    Limpiar filtros
+                  </button>
+                </div>
               </article>
-              <p role="status">{lista.length} movimientos · todas las fechas</p>
-              {!lista.length && <p>{soloPendientes ? "No hay pendientes con estos filtros." : "No hay movimientos con estos filtros."}</p>}
-              {lista.slice(0, limite).map((x) => {
-                const c = cats.find((k) => k.id === x.category_id);
-                return (
-                  <details key={x.id}>
-                    <summary>
-                      <b className={x.type === "income" ? "positive" : ""}>
-                        {x.type === "income" ? "+" : "−"}
-                        {dinero(x.amount)}
-                      </b>
-                      {c?.icon} {x.merchant_name}
-                      <small>
-                        {x.date} · {cuentas.find(a => a.id === x.account_id)?.name} ·{" "}
-                        {x.classification_status === "needs_review"
-                          ? "Por confirmar"
-                          : c?.name}
-                      </small>
-                    </summary>
-                    <p>
-                      {tipos[x.type]} ·{" "}
-                      {cuentas.find((a) => a.id === x.account_id)?.name}
-                    </p>
-                    <p>{x.raw_description}</p>
-                    <small>
-                      {
-                        {
-                          auto_rule: "Regla",
-                          auto_ai: "Similitud",
-                          needs_review: "Pendiente",
-                          confirmed: "Confirmado",
-                        }[x.classification_status]
-                      }{" "}
-                      · {Math.round(x.confidence_score * 100)}%
-                    </small>
-                    <h3>Cambiar categoría</h3>
-                    {corregir(x)}
-                  </details>
-                );
-              })}
+              <div className="line-title history-count">
+                <span role="status">
+                  {lista.length} movimientos ·{" "}
+                  {todo ? "Todas las fechas" : nombreMes(mes)}
+                </span>
+                <button onClick={() => cambiarMes(todo ? mes : "")}>
+                  {todo ? "Volver al mes" : "Todas las fechas"}
+                </button>
+              </div>
+              {!lista.length && <p>No hay movimientos con estos filtros.</p>}
+              <div className="tx-list">
+                {lista.slice(0, limite).map((x) => {
+                  const c = cats.find((k) => k.id === x.category_id);
+                  const pendiente = x.classification_status === "needs_review";
+                  return (
+                    <div className="tx" key={x.id}>
+                      <button
+                        className="recent-row"
+                        aria-expanded={abierto === x.id}
+                        onClick={() => {
+                          abrir(abierto === x.id ? "" : x.id);
+                          setMensaje("");
+                        }}
+                      >
+                        <span>
+                          <b>{x.merchant_name}</b>
+                          <small>
+                            {x.date.split("-").reverse().join("/")} ·{" "}
+                            {cuentas.find((a) => a.id === x.account_id)?.name}
+                          </small>
+                          <small>
+                            {c?.icon} {c?.name}
+                            {pendiente && <em>Por confirmar</em>}
+                          </small>
+                        </span>
+                        <span>
+                          <b className={x.type === "income" ? "positive" : ""}>
+                            {x.type === "income" ? "+" : "−"}
+                            {dinero(x.amount)}
+                          </b>
+                          <small>
+                            {abierto === x.id
+                              ? "Cerrar"
+                              : pendiente
+                                ? "Clasificar"
+                                : "Editar"}
+                          </small>
+                        </span>
+                      </button>
+                      {abierto === x.id && (
+                        <div className="tx-editor">
+                          <small>
+                            {tipos[x.type]} · {x.raw_description}
+                          </small>
+                          {corregir(x)}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
               {limite < lista.length && (
                 <button onClick={() => setLimite(limite + 60)}>Ver más</button>
               )}
@@ -486,7 +527,11 @@ export default function Finanzas({ uid }: { uid: string }) {
               {!!preview.length && (
                 <>
                   <h3>Comprueba las entradas y salidas</h3>
-                  <p>Verifica la cuenta seleccionada. Si el dinero pasó entre cuentas tuyas, elige «Entre mis cuentas» al confirmar la categoría para excluirlo del balance.</p>
+                  <p>
+                    Verifica la cuenta seleccionada. Si el dinero pasó entre
+                    cuentas tuyas, elige «Entre mis cuentas» al confirmar la
+                    categoría para excluirlo del balance.
+                  </p>
                   <div className="preview">
                     {preview.map((x, i) => (
                       <label key={i}>
@@ -544,16 +589,42 @@ export default function Finanzas({ uid }: { uid: string }) {
                 <h3>Mis cuentas · CLP</h3>
                 <p>Agrega cada banco por separado. Solo necesitas un nombre.</p>
                 <div className="choices">
-                  {["Banco de Chile", "BancoEstado", "Banco Falabella", "Bci", "Itaú", "Santander"]
-                    .filter(name => !cuentas.some(c => normalizar(c.name) === normalizar(name)))
-                    .map(name => <button type="button" key={name} onClick={() => hacer(async () => {
-                      const { data } = await supabase.from("accounts")
-                        .insert({ name, type: "Banco" }).select("id").single().throwOnError();
-                      setClave("");
-                      setCuenta(data.id);
-                      await cargar();
-                      setMensaje(name + " agregado");
-                    })}>+ {name}</button>)}
+                  {[
+                    "Banco de Chile",
+                    "BancoEstado",
+                    "Banco Falabella",
+                    "Bci",
+                    "Itaú",
+                    "Santander",
+                  ]
+                    .filter(
+                      (name) =>
+                        !cuentas.some(
+                          (c) => normalizar(c.name) === normalizar(name),
+                        ),
+                    )
+                    .map((name) => (
+                      <button
+                        type="button"
+                        key={name}
+                        onClick={() =>
+                          hacer(async () => {
+                            const { data } = await supabase
+                              .from("accounts")
+                              .insert({ name, type: "Banco" })
+                              .select("id")
+                              .single()
+                              .throwOnError();
+                            setClave("");
+                            setCuenta(data.id);
+                            await cargar();
+                            setMensaje(name + " agregado");
+                          })
+                        }
+                      >
+                        + {name}
+                      </button>
+                    ))}
                 </div>
                 {cuentas.map((a) => (
                   <p key={a.id}>
@@ -611,7 +682,9 @@ export default function Finanzas({ uid }: { uid: string }) {
                 <select
                   aria-label="Editar categoría"
                   value={edit?.id ?? ""}
-                  onChange={(e) => setEdicion(cats.find((c) => c.id === e.target.value))}
+                  onChange={(e) =>
+                    setEdicion(cats.find((c) => c.id === e.target.value))
+                  }
                 >
                   <option value="">Nueva categoría</option>
                   {elecciones(cats)}
@@ -650,7 +723,8 @@ export default function Finanzas({ uid }: { uid: string }) {
                 {selector}
                 <p>
                   La clave permite registrar movimientos en la cuenta elegida.
-                  Cada cuenta tiene su propia clave. Crear otra solo reemplaza la de esta cuenta.
+                  Cada cuenta tiene su propia clave. Crear otra solo reemplaza
+                  la de esta cuenta.
                 </p>
                 {clave && (
                   <label>
@@ -664,9 +738,13 @@ export default function Finanzas({ uid }: { uid: string }) {
                 )}
                 <button
                   onClick={() => {
-                    if (confirm("¿Reemplazar la clave de la cuenta seleccionada?"))
+                    if (
+                      confirm("¿Reemplazar la clave de la cuenta seleccionada?")
+                    )
                       hacer(async () =>
-                        setClave((await api({ action: "rotate", account_id })).key),
+                        setClave(
+                          (await api({ action: "rotate", account_id })).key,
+                        ),
                       );
                   }}
                 >
@@ -748,7 +826,10 @@ export default function Finanzas({ uid }: { uid: string }) {
                 <button
                   key={t}
                   aria-current={tab === i ? "page" : undefined}
-                  onClick={() => ir(i)}
+                  onClick={() => {
+                    if (i === 1) historial({});
+                    else ir(i);
+                  }}
                 >
                   <Icon size={19} />
                   {t}

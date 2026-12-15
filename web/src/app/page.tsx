@@ -1,6 +1,7 @@
 'use client';
 
 import './finanzas.css';
+import './panel-mensual.css';
 import dynamic from 'next/dynamic';
 import React, { useState, useEffect, useRef } from 'react';
 import { AnimatePresence, motion, type Variants } from 'framer-motion';
@@ -22,7 +23,7 @@ import { useBienvenida } from './components/Bienvenida';
 import { LogoMarca, LogoNombre } from './components/Logo';
 import { ThemeToggle } from './components/ThemeToggle';
 import { RESORTE, SUAVE } from './components/Movimiento';
-import { Briefcase, Activity, Search, Calculator, Target, DollarSign, History, LogOut, Database, FlaskConical, Siren, Sparkles, type LucideIcon } from 'lucide-react';
+import { Briefcase, Activity, Search, Calculator, Target, DollarSign, History, ChartNoAxesCombined, Wallet, LogOut, Database, FlaskConical, Siren, Sparkles, type LucideIcon } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { usePortfolio } from './context/PortfolioContext';
 
@@ -244,7 +245,7 @@ export default function Home() {
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-2 md:gap-4">
+            <div className="top-tools flex items-center gap-2 md:gap-4">
               <ThemeToggle />
               <NotificationBell />
               <button
@@ -254,6 +255,10 @@ export default function Home() {
               >
                 <LogOut className="w-4 h-4" /> <span className="hidden sm:inline">SALIR</span>
               </button>
+              <div className="mode-picker" role="group" aria-label="Módulo">
+                <button aria-label="Inversiones" title="Inversiones" aria-pressed={!finanzas} onClick={()=>elegir(false)}><ChartNoAxesCombined size={18}/><span>Inversiones</span></button>
+                <button aria-label="Finanzas" title="Finanzas" aria-pressed={finanzas} onClick={()=>elegir(true)}><Wallet size={18}/><span>Finanzas</span></button>
+              </div>
             </div>
             {/* Línea de luz que se dibuja bajo el encabezado */}
             <motion.div
@@ -264,10 +269,6 @@ export default function Home() {
               transition={{ delay: 0.3, duration: 0.9, ease: SUAVE }}
             />
           </motion.header>
-          <div className="mode-picker" role="group" aria-label="Módulo">
-            <button aria-pressed={!finanzas} onClick={()=>elegir(false)}>Inversiones</button>
-            <button aria-pressed={finanzas} onClick={()=>elegir(true)}>Finanzas y gastos</button>
-          </div>
           {finanzas ? (uid==='demo'||uid==='cartola'
             ? <p className="p-8 text-center">Para guardar movimientos privados, sal de este modo e inicia sesión con tu cuenta.</p>
             : <Finanzas key={uid} uid={uid!}/>) : <>
@@ -287,7 +288,7 @@ export default function Home() {
             variants={MENU}
             initial="oculto"
             animate={estado}
-            className="investment-nav fixed inset-x-0 bottom-0 md:sticky md:top-[56px] md:bottom-auto z-30 border-b border-zinc-200 dark:border-[#27272a] bg-white/85 dark:bg-[#09090b]/85 backdrop-blur-md shadow-sm dark:shadow-none transition-colors duration-300"
+            className="investment-nav fixed inset-x-0 bottom-0 md:sticky md:top-0 md:bottom-auto z-30 border-b border-zinc-200 dark:border-[#27272a] bg-white/85 dark:bg-[#09090b]/85 backdrop-blur-md shadow-sm dark:shadow-none transition-colors duration-300"
           >
             <div className="relative">
               <div className="flex overflow-x-auto whitespace-nowrap scrollbar-hide">

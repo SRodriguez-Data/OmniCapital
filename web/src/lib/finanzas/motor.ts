@@ -42,21 +42,29 @@ export function normalizar(s: string) {
     .trim();
 }
 export function patron(s: string) {
-  return normalizar(s)
+  return normalizar(s.split(" · ref ")[0])
     .replace(
       /^(?:(?:COMPRA|WEBPAY|POS|TRF|TRANSFERENCIA|RECIBIDA|ENVIADA|PAGO|POR|DEBITO|CREDITO|EN|A|DE)\s+)+/,
       "",
     )
     .replace(/\s+\d{4,}$/, "");
 }
+export function admiteRegla(e: Entrada) {
+  const key = patron(e.raw_description);
+  return e.type === "expense" && key.length >= 3 && /[A-Z]/.test(key)
+    && !/^(?:PAGO|COMPRA|POS|CON DEBITO|CON TARJETA|DEBITO|MERCADO PAGO|MERCADOPAGO|MERPAGO|PRONTOPAGA|WEBPAY|TRANSFERENCIA|GIRO EN CAJAVECINA|COMISION POR TRANSFERENCIA|ENTRE MIS CUENTAS)$/.test(key)
+    && !/\b(?:TRF|TRANSFERENCIA|TEF)\b/.test(normalizar(e.raw_description));
+}
 const grupos: Record<string, string> = {
-  food: "UBER EATS|UBEREATS|RAPPI|PEDIDOSYA|PEDIDOS YA|MCDONALDS|STARBUCKS",
-  market: "LIDER EXPRESS|LIDER|JUMBO|SANTA ISABEL|UNIMARC|TOTTUS|ACUENTA",
-  travel: "COPEC|SHELL|ARAMCO|PETROBRAS|UBER|DIDI|CABIFY|METRO|BIP",
+  food: "UBER EATS|UBEREATS|RAPPI|PEDIDOSYA|PEDIDOS YA|MCDONALDS|MC DONALDS|STARBUCKS|KFC|KENTUCKY FRIED|SUSHI|PIZZA|MELTPIZZAS|RESTAURANTE|SANDWICH|CAFETERIA|BURGER KING|SUBWAY|PAPA JOHNS|DUNKIN",
+  market: "LIDER EXPRESS|LIDER|JUMBO|SANTA ISABEL|UNIMARC|TOTTUS|ACUENTA|STA ISABEL|ALVI|MINIMARKET|SUPERMERCADO|SUPERMARKET|MAGIC MARKET|MAGICMARKET",
+  travel: "COPEC|SHELL|ARAMCO|PETROBRAS|UBER|DIDI|CABIFY|METRO|BIP|TUR BUS|TURBUS|PASAJEBUS|FLIXBUS|JETSMART|UBERRIDES",
   bills: "ENEL|CHILQUINTA|ESVAL|AGUAS|MOVISTAR|ENTEL|WOM|VTR",
-  health: "CRUZ VERDE|SALCOBRAND|AHUMADA",
-  fun: "NETFLIX|SPOTIFY|CINEPOLIS",
-  shop: "FALABELLA|PARIS|RIPLEY|MERCADO LIBRE",
+  health: "CRUZ VERDE|SALCOBRAND|AHUMADA|FONASA|FARMACIA|FARMACIAS|CLINICA|DOCTOR SIMI",
+  fun: "NETFLIX|SPOTIFY|CINEPOLIS|CINEMARK|YOUTUBE",
+  exercise: "SMART FIT|SMARTFIT|GIMNASIO|GIMNASIOS",
+  digital: "APPLE COM BILL|GOOGLE PLAY|ICLOUD|OPENAI|CHATGPT|GOOGLE ONE",
+  shop: "FALABELLA|PARIS|RIPLEY|MERCADO LIBRE|ALIEXPRESS|TEMU|ZARA|LIBRERIA|SODIMAC",
 };
 const title = (s: string) =>
   s.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
@@ -89,6 +97,8 @@ export function clasificar(
     classification_status,
     matched_rule,
   });
+  if (e.type === "expense" && !admiteRegla(e))
+    return result(id("other"), "needs_review", 0);
   const rule =
     rules.find((r) => r.match_type === "exact" && (e.type + ":" + key === r.keyword_pattern || key === r.keyword_pattern)) ??
     rules.find((r) => {
@@ -122,7 +132,7 @@ export function clasificar(
     const found = words
       .split("|")
       .find((w) => (" " + key + " ").includes(" " + w + " "));
-    if (found) return result(id(code), "auto_rule", 1, title(found));
+    if (found && cats.some(c => c.code === code)) return result(id(code), "auto_rule", 1, title(found));
   }
   const scores = new Map<string, number>();
   for (const x of examples)

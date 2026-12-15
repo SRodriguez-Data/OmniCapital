@@ -10,32 +10,14 @@
   --green: #34d399;
   --ink: #fafafa;
 }
-.mode-picker {
-  display: flex;
-  position: sticky;
-  top: env(safe-area-inset-top);
-  background: var(--paper);
-  z-index: 31;
-  justify-content: center;
-  padding: 6px;
-  box-shadow: 0 1px 0 var(--edge);
-}
-.mode-picker button {
-  min-height: 44px;
-  width: min(48%, 220px);
-  font-size: 14px;
-  font-weight: 600;
-  border-radius: 12px;
-}
-.mode-picker [aria-pressed="true"],
 .money button.primary {
   background: #047857;
   color: white;
 }
 .money {
-  max-width: 760px;
+  max-width: 1160px;
   margin: auto;
-  padding: 20px 14px 60px;
+  padding: 24px clamp(12px,3vw,32px) 90px;
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
@@ -71,62 +53,14 @@
   margin: 8px 0;
 }
 .money article,
-.money form,
-.money details,
-.money .flow {
+.money form {
   background: var(--paper);
   border: 1px solid var(--edge);
   padding: 16px;
   border-radius: 20px;
   margin: 14px 0;
 }
-.money .flow {
-  background: linear-gradient(120deg, #064e3b, #115e59);
-  color: white;
-  border: none;
-  padding: 22px;
-}
-.flow strong {
-  display: block;
-  font-size: clamp(26px, 7vw, 40px);
-  letter-spacing: -0.04em;
-}
-.flow .pair {
-  margin-top: 20px;
-  padding-top: 16px;
-  border-top: 1px solid #ffffff50;
-  font-size: 14px;
-}
-.flow b,
-.money small {
-  display: block;
-}
-.money small {
-  opacity: 0.78;
-}
-.money .review {
-  border-color: var(--green);
-}
-.money .bar {
-  margin: 18px 0;
-  font-size: 14px;
-}
-.money .bar b,
-.money summary b {
-  float: right;
-  margin-left: 8px;
-}
-.money .bar > div:last-child {
-  clear: both;
-  background: var(--edge);
-  border-radius: 10px;
-  margin-top: 6px;
-}
-.money .bar i {
-  display: block;
-  height: 9px;
-  border-radius: 10px;
-}
+.money small { display: block; }
 .money input,
 .money select,
 .money textarea,
@@ -144,9 +78,7 @@
   width: 100%;
   min-width: 0;
 }
-.money input[type="month"] {
-  width: 155px;
-}
+
 .money input[type="checkbox"] {
   width: 22px;
   vertical-align: middle;
@@ -209,7 +141,7 @@
 .dual button.money-add {
   position: fixed;
   bottom: calc(80px + env(safe-area-inset-bottom));
-  right: max(16px, calc(50% - 440px));
+  right: max(16px, calc(50% - 608px));
   width: 56px;
   height: 56px;
   z-index: 32;
