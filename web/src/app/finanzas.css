@@ -246,3 +246,22 @@
     flex-basis: 40%;
   }
 }
+
+.money .review-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.money .review-filter input[type="checkbox"] {
+  min-height: 0;
+  height: 22px;
+  margin: 0;
+  accent-color: #047857;
+}
+.money .review .primary { min-height: 44px; margin-top: 12px; }
+@media (max-width: 767px), (pointer: coarse) {
+  .money :is(input, select, textarea) { font-size: 16px; }
+  .money summary small { overflow-wrap: anywhere; }
+}

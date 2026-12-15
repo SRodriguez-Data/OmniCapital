@@ -59,6 +59,7 @@ export default function Finanzas({ uid }: { uid: string }) {
     [tipo, setTipo] = useState(""),
     [cat, setCategoria] = useState(""),
     [banco, setBanco] = useState("");
+  const [soloPendientes, setSoloPendientes] = useState(false);
   const [limite, setLimite] = useState(60);
   const [edit, setEdicion] = useState<Categoria>();
   const account_id = cuenta || cuentas.find(a=>a.name==="Principal")?.id || cuentas[0]?.id;
@@ -149,6 +150,7 @@ export default function Finanzas({ uid }: { uid: string }) {
       setTipo("");
       setCategoria("");
       setBanco("");
+      setSoloPendientes(false);
       setMensaje(
         data.saved + " guardados · " + data.duplicates + " duplicados omitidos",
       );
@@ -156,16 +158,19 @@ export default function Finanzas({ uid }: { uid: string }) {
     });
   }
   function corregir(r: Movimiento) {
+    const comercioIdentificado = r.type === "expense" && !!patron(r.raw_description)
+      && !r.raw_description.includes(" · ref ")
+      && !/^(WEBPAY|COMPRA CON DEBITO|MERCADO PAGO|MERPAGO|PRONTOPAGA)$/.test(normalizar(r.raw_description));
     return (
       <div className="choices">
-        <label>
+        {comercioIdentificado && <label>
           <input
             type="checkbox"
             checked={recordar}
             onChange={(e) => setRecordar(e.target.checked)}
           />{" "}
           Recordar siempre para este comercio
-        </label>
+        </label>}
         {cats.map((c) => (
           <button
             key={c.id}
@@ -176,7 +181,7 @@ export default function Finanzas({ uid }: { uid: string }) {
                     movement: r.id,
                     category: c.id,
                     pattern: r.type + ":" + patron(r.raw_description),
-                    remember: recordar && c.code !== "internal" && !r.raw_description.includes(" · ref "),
+                    remember: comercioIdentificado && recordar && c.code !== "internal",
                   })
                   .throwOnError();
                 setMovimientos((prev) =>
@@ -223,6 +228,7 @@ export default function Finanzas({ uid }: { uid: string }) {
     .sort((a, b) => b.sum - a.sum);
   const lista = rows.filter(
     (x) =>
+      (!soloPendientes || x.classification_status === "needs_review") &&
       (!tipo || tipo === x.type) &&
       (!cat || cat === x.category_id) &&
       (!banco || banco === x.account_id) &&
@@ -303,10 +309,14 @@ export default function Finanzas({ uid }: { uid: string }) {
                       : "¿Qué es este gasto?"}
                   </h3>
                   <p>
-                    {primero.date} · {primero.raw_description} ·{" "}
+                    {cuentas.find(a => a.id === primero.account_id)?.name} · {primero.date} · {primero.raw_description} ·{" "}
                     <b>{dinero(primero.amount)}</b>
                   </p>
                   {corregir(primero)}
+                  <button className="primary" onClick={() => {
+                    setBusqueda(""); setTipo(""); setCategoria(""); setBanco("");
+                    setSoloPendientes(true); setLimite(60); ir(1);
+                  }}>Ver pendientes ({pendientes.length})</button>
                 </article>
               )}
               <article>
@@ -376,8 +386,14 @@ export default function Finanzas({ uid }: { uid: string }) {
                     {elecciones(cuentas)}
                   </select>
                 </div>
+                <label className="review-filter">
+                  <input type="checkbox" checked={soloPendientes}
+                    onChange={e => { setSoloPendientes(e.target.checked); setLimite(60); }} />
+                  Solo por confirmar
+                </label>
               </article>
-              <p>{lista.length} movimientos · todas las fechas</p>
+              <p role="status">{lista.length} movimientos · todas las fechas</p>
+              {!lista.length && <p>{soloPendientes ? "No hay pendientes con estos filtros." : "No hay movimientos con estos filtros."}</p>}
               {lista.slice(0, limite).map((x) => {
                 const c = cats.find((k) => k.id === x.category_id);
                 return (
@@ -389,7 +405,7 @@ export default function Finanzas({ uid }: { uid: string }) {
                       </b>
                       {c?.icon} {x.merchant_name}
                       <small>
-                        {x.date} ·{" "}
+                        {x.date} · {cuentas.find(a => a.id === x.account_id)?.name} ·{" "}
                         {x.classification_status === "needs_review"
                           ? "Por confirmar"
                           : c?.name}
