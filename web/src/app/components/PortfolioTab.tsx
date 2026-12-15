@@ -35,17 +35,23 @@ const COLORS_CLP = ['#34d399', '#10b981', '#059669', '#047857', '#065f46', '#064
     const [globalHistory, setGlobalHistory] = useState<{ date: string; prices: Record<string, number>; fx?: number | null }[]>([]);
     const [actionError, setActionError] = useState('');
 
+    const [sinPrecios, falloPrecios] = useState(false);
+    const [sinHistoria, falloHistoria] = useState(false);
+    const simbolos = [...new Set(items.map(i=>i.ticker))].sort().join(',');
     // Cada efecto ignora su respuesta si el portafolio cambió mientras esperaba (evita pisar datos nuevos)
     useEffect(() => {
-      if (items.length === 0) return;
-      let cancelled = false;
-      const tickers = items.map(i => i.ticker).join(',');
-      fetch(`/api/portfolio/live?symbols=${encodeURIComponent(tickers)}&t=${Date.now()}`)
+      if (!simbolos) return;
+      const controller = new AbortController();
+      fetch('/api/portfolio/live?symbols='+encodeURIComponent(simbolos)+'&t='+Date.now(), {signal:controller.signal})
         .then(res => (res.ok ? res.json() : null))
-        .then(data => { if (!cancelled && data && !data.error) setLivePrices(data); })
-        .catch(err => console.error('Error fetching live prices', err));
-      return () => { cancelled = true; };
-    }, [items]);
+        .then(data => {
+          if (controller.signal.aborted) return;
+          falloPrecios(!data || !!data.error || !Object.keys(data).length);
+          setLivePrices(data && !data.error ? data : {});
+        })
+        .catch(() => { if (!controller.signal.aborted) { falloPrecios(true); setLivePrices({}); } });
+      return () => controller.abort();
+    }, [simbolos]);
 
     useEffect(() => {
       // Dólar observado del día (Banco Central vía mindicador.cl)
@@ -54,15 +60,18 @@ const COLORS_CLP = ['#34d399', '#10b981', '#059669', '#047857', '#065f46', '#064
 
     useEffect(() => {
       if (items.length === 0) return;
-      let cancelled = false;
+      const controller = new AbortController();
       fetch('/api/portfolio/history', {
+        signal: controller.signal,
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ items: items.map(i => ({ ticker: i.ticker, purchase_date: i.purchase_date || null })) })
       })
         .then(res => (res.ok ? res.json() : null))
         .then((data: { dates: string[]; fx: (number | null)[]; series: Record<string, (number | null)[]> } | null) => {
-          if (cancelled || !data?.dates) return;
+          if (controller.signal.aborted) return;
+          if (!data?.dates?.length) throw Error();
+          falloHistoria(false);
           // La ruta responde en columnas (más liviano); aquí se arma una fila por día
           setGlobalHistory(data.dates.map((date, k) => {
             const prices: Record<string, number> = {};
@@ -72,8 +81,8 @@ const COLORS_CLP = ['#34d399', '#10b981', '#059669', '#047857', '#065f46', '#064
             return { date, prices, fx: data.fx[k] };
           }));
         })
-        .catch(e => console.error('Error fetching global history', e));
-      return () => { cancelled = true; };
+        .catch(() => { if (!controller.signal.aborted) { falloHistoria(true); setGlobalHistory([]); } });
+      return () => controller.abort();
     }, [items]);
 
     // Dólar de hoy: el observado del Banco Central o, si no responde, el último del historial
@@ -317,6 +326,14 @@ const COLORS_CLP = ['#34d399', '#10b981', '#059669', '#047857', '#065f46', '#064
   return (
     <div className="flex flex-col gap-6">
 
+      {(sinPrecios || sinHistoria) && <p role="status" className="order-first text-amber-600 dark:text-amber-300">
+        {sinPrecios && 'Sin cotizaciones en vivo. Se usa el último cierre disponible. '}
+        {sinHistoria && 'No se pudo cargar el historial. '}Sin precio disponible, la distribución usa el costo.
+      </p>}
+      {!isDemo && !isCartolaMode && <button className="money-add md:hidden" aria-label="Añadir activo" onClick={()=>{
+        setFormAbierto(true);
+        requestAnimationFrame(()=>document.getElementById('nuevo-activo')?.scrollIntoView({block:'center'}));
+      }}>+</button>}
       {actionError && (
         <div className="bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 p-3 rounded-lg text-sm font-mono border border-red-200 dark:border-red-900/50 flex justify-between items-center gap-4">
           <span>{actionError}</span>
@@ -326,7 +343,7 @@ const COLORS_CLP = ['#34d399', '#10b981', '#059669', '#047857', '#065f46', '#064
 
       {/* ADD NEW ITEM FORM */}
       <button
-        onClick={() => setFormAbierto(!formAbierto)}
+        id="nuevo-activo" onClick={() => setFormAbierto(!formAbierto)}
         className="md:hidden flex items-center justify-center gap-2 w-full py-2.5 rounded border border-dashed border-blue-400 dark:border-[#3b82f6]/60 text-blue-600 dark:text-[#60a5fa] text-xs font-mono font-bold uppercase"
       >
         <Plus className={`w-4 h-4 transition-transform duration-300 ${formAbierto ? 'rotate-45' : ''}`} /> {formAbierto ? 'Cerrar' : 'Añadir activo'}
@@ -474,11 +491,11 @@ const COLORS_CLP = ['#34d399', '#10b981', '#059669', '#047857', '#065f46', '#064
             {dataUSD.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
-                  <Pie data={dataUSD} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={60} outerRadius={80} paddingAngle={2}>
+                  <Pie data={dataUSD} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius="46%" outerRadius="78%" paddingAngle={2}>
                     {dataUSD.map((_, index) => <Cell key={`cell-${index}`} fill={COLORS_USD[index % COLORS_USD.length]} />)}
                   </Pie>
                   <RechartsTooltip contentStyle={{backgroundColor: '#09090b', borderColor: '#27272a', fontFamily: 'monospace'}} itemStyle={{color: '#e4e4e7'}} formatter={(val) => `$${Number(val).toLocaleString()}`} />
-                  <Legend wrapperStyle={{fontFamily: 'monospace', fontSize: '12px', color: '#a1a1aa'}} />
+                  <Legend height={72} wrapperStyle={{overflowY:"auto", maxHeight:72, fontFamily: 'monospace', fontSize: '12px', color: '#a1a1aa'}} />
                 </PieChart>
               </ResponsiveContainer>
             ) : <p className="text-center mt-20 text-zinc-500 dark:text-[#71717a] font-mono text-sm">No hay posiciones en USD</p>}
@@ -492,11 +509,11 @@ const COLORS_CLP = ['#34d399', '#10b981', '#059669', '#047857', '#065f46', '#064
             {dataCLP.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
-                  <Pie data={dataCLP} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={60} outerRadius={80} paddingAngle={2}>
+                  <Pie data={dataCLP} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius="46%" outerRadius="78%" paddingAngle={2}>
                     {dataCLP.map((_, index) => <Cell key={`cell-${index}`} fill={COLORS_CLP[index % COLORS_CLP.length]} />)}
                   </Pie>
                   <RechartsTooltip contentStyle={{backgroundColor: '#09090b', borderColor: '#27272a', fontFamily: 'monospace'}} itemStyle={{color: '#e4e4e7'}} formatter={(val) => `$${Number(val).toLocaleString()}`} />
-                  <Legend wrapperStyle={{fontFamily: 'monospace', fontSize: '12px', color: '#a1a1aa'}} />
+                  <Legend height={72} wrapperStyle={{overflowY:"auto", maxHeight:72, fontFamily: 'monospace', fontSize: '12px', color: '#a1a1aa'}} />
                 </PieChart>
               </ResponsiveContainer>
             ) : <p className="text-center mt-20 text-zinc-500 dark:text-[#71717a] font-mono text-sm">No hay posiciones en CLP</p>}
@@ -505,7 +522,7 @@ const COLORS_CLP = ['#34d399', '#10b981', '#059669', '#047857', '#065f46', '#064
       </div>
 
       {/* KPI Cards: en el celular van primero, de a dos por fila */}
-      <div className="order-first md:order-none grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-6">
+      <div className="order-first grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-6">
         {/* USD Metrics */}
         <div className="grid grid-cols-2 md:grid-cols-3 gap-3 md:gap-4 [&>div:last-child]:col-span-2 md:[&>div:last-child]:col-span-1">
           <div className="bg-zinc-50 dark:bg-[#18181b] border border-zinc-200 dark:border-[#27272a] rounded p-4 flex flex-col justify-center">
@@ -553,7 +570,7 @@ const COLORS_CLP = ['#34d399', '#10b981', '#059669', '#047857', '#065f46', '#064
         </div>
       </div>
 
-      {/* PORTFOLIO TABLE */}
+      <p className="md:hidden text-xs text-zinc-500">Desliza la tabla para ver rentabilidad y posiciones →</p>
       <div className="bg-zinc-50 dark:bg-[#09090b] border border-zinc-200 dark:border-[#27272a] rounded overflow-x-auto">
         <table className="w-full text-left text-sm font-mono border-collapse whitespace-nowrap">
           <thead className="bg-white dark:bg-[#18181b] text-zinc-600 dark:text-[#a1a1aa] text-[11px] uppercase border-b border-zinc-300 dark:border-[#3f3f46]">

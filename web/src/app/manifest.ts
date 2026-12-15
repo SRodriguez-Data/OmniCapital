@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: 'OmniCapital',
     short_name: 'OmniCapital',
-    description: 'Tus inversiones, su diagnóstico y las ideas del Top en un solo lugar.',
+    description: 'Inversiones, gastos y flujo mensual en una misma cuenta.',
     start_url: '/',
     display: 'standalone',
     background_color: '#040706',

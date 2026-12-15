@@ -1,0 +1,248 @@
+.dual {
+  --paper: white;
+  --edge: #d4d4d8;
+  --green: #047857;
+  --ink: #18181b;
+}
+.dark .dual {
+  --paper: #18181b;
+  --edge: #3f3f46;
+  --green: #34d399;
+  --ink: #fafafa;
+}
+.mode-picker {
+  display: flex;
+  position: sticky;
+  top: env(safe-area-inset-top);
+  background: var(--paper);
+  z-index: 31;
+  justify-content: center;
+  padding: 6px;
+  box-shadow: 0 1px 0 var(--edge);
+}
+.mode-picker button {
+  min-height: 44px;
+  width: min(48%, 220px);
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 12px;
+}
+.mode-picker [aria-pressed="true"],
+.money button.primary {
+  background: #047857;
+  color: white;
+}
+.money {
+  max-width: 760px;
+  margin: auto;
+  padding: 20px 14px 60px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.money fieldset {
+  min-width: 0;
+}
+.money-title,
+.money .pair,
+.money .filters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+}
+.money .pair > *,
+.money .filters > * {
+  flex: 1;
+  min-width: 0;
+}
+.money h2 {
+  font-size: clamp(18px, 5vw, 25px);
+  font-weight: 700;
+}
+.money h3 {
+  font-size: 18px;
+  font-weight: 650;
+  margin: 8px 0;
+}
+.money p,
+.money label {
+  font-size: 14px;
+  display: block;
+  margin: 8px 0;
+}
+.money article,
+.money form,
+.money details,
+.money .flow {
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  padding: 16px;
+  border-radius: 20px;
+  margin: 14px 0;
+}
+.money .flow {
+  background: linear-gradient(120deg, #064e3b, #115e59);
+  color: white;
+  border: none;
+  padding: 22px;
+}
+.flow strong {
+  display: block;
+  font-size: clamp(26px, 7vw, 40px);
+  letter-spacing: -0.04em;
+}
+.flow .pair {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid #ffffff50;
+  font-size: 14px;
+}
+.flow b,
+.money small {
+  display: block;
+}
+.money small {
+  opacity: 0.78;
+}
+.money .review {
+  border-color: var(--green);
+}
+.money .bar {
+  margin: 18px 0;
+  font-size: 14px;
+}
+.money .bar b,
+.money summary b {
+  float: right;
+  margin-left: 8px;
+}
+.money .bar > div:last-child {
+  clear: both;
+  background: var(--edge);
+  border-radius: 10px;
+  margin-top: 6px;
+}
+.money .bar i {
+  display: block;
+  height: 9px;
+  border-radius: 10px;
+}
+.money input,
+.money select,
+.money textarea,
+.money button {
+  background: var(--paper);
+  border-radius: 12px;
+  border: 1px solid var(--edge);
+  padding: 9px;
+  min-height: 44px;
+  max-width: 100%;
+  margin: 4px 0;
+  font-size: 16px;
+}
+.money :is(input, select, textarea, .primary) {
+  width: 100%;
+  min-width: 0;
+}
+.money input[type="month"] {
+  width: 155px;
+}
+.money input[type="checkbox"] {
+  width: 22px;
+  vertical-align: middle;
+  accent-color: #059669;
+}
+.money .big {
+  font-size: 32px;
+  font-weight: 650;
+}
+.money textarea {
+  height: 110px;
+}
+.money .choices button {
+  font-size: 14px;
+  margin-right: 5px;
+}
+.money summary {
+  cursor: pointer;
+  min-height: 44px;
+}
+.money button:disabled {
+  opacity: 0.5;
+}
+.money [role="alert"] {
+  color: #dc2626;
+  background: #fff1f2;
+  padding: 12px;
+  border-radius: 14px;
+}
+.money .positive,
+.money [role="status"],
+.money [aria-current] {
+  color: var(--green);
+}
+.money .preview {
+  overflow: auto;
+  max-height: 46vh;
+}
+.money nav {
+  display: flex;
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  justify-content: center;
+  background: var(--paper);
+  border-top: 1px solid var(--edge);
+  z-index: 35;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.money nav button {
+  width: min(25%, 180px);
+  border: 0;
+  font-size: 12px;
+  padding: 4px;
+}
+.money nav svg {
+  margin: 0 auto 4px;
+}
+.dual button.money-add {
+  position: fixed;
+  bottom: calc(80px + env(safe-area-inset-bottom));
+  right: max(16px, calc(50% - 440px));
+  width: 56px;
+  height: 56px;
+  z-index: 32;
+  background: #047857;
+  color: white;
+  border: 0;
+  border-radius: 50%;
+  font-size: 28px;
+  box-shadow: 0 6px 20px #0003;
+}
+.money-add svg {
+  margin: auto;
+}
+@media (max-width: 767px) {
+  .investment-nav {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .dual header button,
+  .dual button:not(.money button) {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .dual :has(> table) {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .dual .recharts-responsive-container {
+    min-width: 0;
+  }
+  .money .filters {
+    flex-wrap: wrap;
+  }
+  .money .filters select {
+    flex-basis: 40%;
+  }
+}

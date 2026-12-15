@@ -1,5 +1,7 @@
 'use client';
 
+import './finanzas.css';
+import dynamic from 'next/dynamic';
 import React, { useState, useEffect, useRef } from 'react';
 import { AnimatePresence, motion, type Variants } from 'framer-motion';
 import PortfolioTab from './components/PortfolioTab';
@@ -23,6 +25,8 @@ import { RESORTE, SUAVE } from './components/Movimiento';
 import { Briefcase, Activity, Search, Calculator, Target, DollarSign, History, LogOut, Database, FlaskConical, Siren, Sparkles, type LucideIcon } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { usePortfolio } from './context/PortfolioContext';
+
+const Finanzas = dynamic(() => import('./components/Finanzas'), { loading: () => <p className="p-6">Cargando finanzas…</p> });
 
 type Pestana = 'ASESOR' | 'PORTFOLIO' | 'RECOMENDACIONES' | 'BUSCADOR' | 'CALCULADORA' | 'AVISOS' | 'TOP5' | 'DIVIDENDOS' | 'BACKTEST' | 'SIMULACION' | 'DATA_WAREHOUSE';
 
@@ -79,6 +83,30 @@ export default function Home() {
   const botones = useRef<Partial<Record<Pestana, HTMLButtonElement | null>>>({});
 
   // El panel entra cuando la bienvenida (components/Bienvenida.tsx, en el layout) se va y ya hay sesión
+  const [modo, setModo] = useState('');
+  const uid = session?.user.id;
+  const finanzas = !!uid && modo === uid;
+  useEffect(() => {
+    if (process.env.NODE_ENV === 'production' && 'serviceWorker' in navigator)
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (!uid) return;
+    try {
+      if (!new URLSearchParams(location.search).has('vista') && !sessionStorage.getItem(VISTA_PENDIENTE)
+        && localStorage.getItem('modo:'+uid) === 'finanzas') {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- preferencia local por cuenta
+        setModo(uid);
+      }
+    } catch { /* almacenamiento deshabilitado */ }
+  }, [uid]);
+  function elegir(gastos:boolean) {
+    if (!uid) return;
+    setModo(gastos ? uid : '');
+    try { localStorage.setItem('modo:'+uid, gastos?'finanzas':'inversiones'); } catch {}
+    window.scrollTo(0,0);
+  }
+
   const listo = terminada && !!session;
 
   useEffect(() => {
@@ -158,6 +186,7 @@ export default function Home() {
     resetPortfolio();
     setSession(null);
     setSinSesion(true);
+    setModo('');
     setDireccion(0);
     setActiveTab('ASESOR');
     window.scrollTo({ top: 0 });
@@ -190,7 +219,7 @@ export default function Home() {
 
       {/* El panel se arma debajo de la bienvenida (así sus datos ya vienen cargando) y aparece cuando ella se va */}
       {session && (
-        <main className="relative isolate min-h-screen overflow-x-clip bg-zinc-100 dark:bg-[#09090b] text-zinc-900 dark:text-[#fafafa] font-sans transition-colors duration-300 pb-[env(safe-area-inset-bottom)]">
+        <main className="relative isolate min-h-screen overflow-x-clip bg-zinc-100 dark:bg-[#09090b] text-zinc-900 dark:text-[#fafafa] font-sans transition-colors duration-300 dual pb-[calc(7rem+env(safe-area-inset-bottom))] pt-[env(safe-area-inset-top)]">
           {/* Luces de color que flotan despacio detrás de todo */}
           <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
             <div className="flotar absolute -top-1/4 -left-1/4 w-[70vw] h-[70vw] rounded-full bg-[radial-gradient(circle,rgba(16,185,129,0.10),transparent_65%)]" />
@@ -235,6 +264,13 @@ export default function Home() {
               transition={{ delay: 0.3, duration: 0.9, ease: SUAVE }}
             />
           </motion.header>
+          <div className="mode-picker" role="group" aria-label="Módulo">
+            <button aria-pressed={!finanzas} onClick={()=>elegir(false)}>Inversiones</button>
+            <button aria-pressed={finanzas} onClick={()=>elegir(true)}>Finanzas y gastos</button>
+          </div>
+          {finanzas ? (uid==='demo'||uid==='cartola'
+            ? <p className="p-8 text-center">Para guardar movimientos privados, sal de este modo e inicia sesión con tu cuenta.</p>
+            : <Finanzas key={uid} uid={uid!}/>) : <>
 
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: listo ? 1 : 0 }} transition={{ delay: 0.2, duration: 0.5 }}>
             {isDemo && (
@@ -251,7 +287,7 @@ export default function Home() {
             variants={MENU}
             initial="oculto"
             animate={estado}
-            className="sticky top-0 z-30 border-b border-zinc-200 dark:border-[#27272a] bg-white/85 dark:bg-[#09090b]/85 backdrop-blur-md shadow-sm dark:shadow-none transition-colors duration-300"
+            className="investment-nav fixed inset-x-0 bottom-0 md:sticky md:top-[56px] md:bottom-auto z-30 border-b border-zinc-200 dark:border-[#27272a] bg-white/85 dark:bg-[#09090b]/85 backdrop-blur-md shadow-sm dark:shadow-none transition-colors duration-300"
           >
             <div className="relative">
               <div className="flex overflow-x-auto whitespace-nowrap scrollbar-hide">
@@ -265,7 +301,7 @@ export default function Home() {
                       ref={el => { botones.current[p.id] = el; }}
                       onClick={() => cambiarPestana(p.id)}
                       aria-current={activa ? 'page' : undefined}
-                      className={`relative flex-shrink-0 flex items-center justify-center gap-2 px-4 md:px-6 py-3 md:py-4 font-sans font-bold text-xs uppercase tracking-wider transition-colors ${activa ? p.texto : 'text-zinc-500 dark:text-[#71717a] hover:text-zinc-900 dark:hover:text-[#a1a1aa]'}`}
+                      className={`relative min-h-12 flex-shrink-0 flex items-center justify-center gap-2 px-4 md:px-6 py-3 md:py-4 font-sans font-bold text-xs uppercase tracking-wider transition-colors ${activa ? p.texto : 'text-zinc-500 dark:text-[#71717a] hover:text-zinc-900 dark:hover:text-[#a1a1aa]'}`}
                     >
                       {activa && (
                         <>
@@ -314,6 +350,7 @@ export default function Home() {
               {activeTab === 'SIMULACION' && <SimulacionTab />}
             </motion.div>
           </AnimatePresence>
+          </>}
         </main>
       )}
     </>
