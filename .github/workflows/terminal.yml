@@ -1,0 +1,27 @@
+name: Actualizar series públicas de la Terminal
+on:
+  schedule:
+    - cron: "42 12 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: terminal-research
+jobs:
+  actualizar:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install requests beautifulsoup4
+      - name: Renovar catálogo, estados y macroeconomía
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          SEC_CONTACTO: ${{ secrets.SEC_CONTACTO }}
+        run: python scripts/terminal_cloud.py --refresh
