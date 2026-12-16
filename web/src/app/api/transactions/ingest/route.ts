@@ -75,6 +75,14 @@ export async function POST(request: Request) {
         .maybeSingle();
       if (!data) return fail("Cuenta inválida.", 403);
       account_id = data.id;
+      if (body.action === "opening") {
+        const balance = body.balance;
+        if (balance !== null && (!Number.isSafeInteger(balance) || Math.abs(balance) > 999999999999))
+          return fail("Saldo fuera de rango.");
+        await db.from("accounts").update({ balance }).eq("user_id", user_id).eq("id", account_id)
+          .select("id").single().throwOnError();
+        return json({ updated: true });
+      }
       if (body.action === "rotate") {
         const personal = randomBytes(32).toString("hex");
         await db
@@ -125,7 +133,7 @@ export async function POST(request: Request) {
       ...e,
       user_id,
       account_id,
-      ...clasificar(e, categories.data, rules.data, examples.data),
+      ...clasificar(e, categories.data, rules.data, examples.data, account_id),
       dedup_hash: hash(
         JSON.stringify([
           e.date,

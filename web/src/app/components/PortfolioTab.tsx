@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { PieChart, Pie, Cell, Tooltip as RechartsTooltip, ResponsiveContainer, Legend, AreaChart, Area, XAxis, YAxis, CartesianGrid } from 'recharts';
 import SymbolSearchModal from './SymbolSearchModal';
 import { Search, ChevronDown, ChevronUp, Plus } from 'lucide-react';
@@ -8,15 +8,14 @@ import { supabase } from '@/lib/supabase';
 import { usePortfolio } from '../context/PortfolioContext';
 import AssetSparkline from './AssetSparkline';
 import type { TimePeriod } from './AssetSparkline';
-import { fetchUsdClp } from '@/lib/fx';
-import { valueOn } from '@/lib/quant';
+import { useValorCartera } from './useValorCartera';
+
 
 const COLORS_USD = ['#60a5fa', '#3b82f6', '#2563eb', '#1d4ed8', '#1e40af', '#1e3a8a'];
 const COLORS_CLP = ['#34d399', '#10b981', '#059669', '#047857', '#065f46', '#064e3b'];
 
   export default function PortfolioTab() {
     const { items, loading, error: errorCartera, isDemo, isCartolaMode, refreshPortfolio, setItems } = usePortfolio();
-    const [livePrices, setLivePrices] = useState<Record<string, number>>({});
     const [expandedRows, setExpandedRows] = useState<Record<string, boolean>>({});
     
     // Form state
@@ -29,67 +28,11 @@ const COLORS_CLP = ['#34d399', '#10b981', '#059669', '#047857', '#065f46', '#064
     const [isModalOpen, setIsModalOpen] = useState(false);
     // En el celular el formulario para añadir parte cerrado: lo primero que se ve son los totales
     const [formAbierto, setFormAbierto] = useState(false);
-    const [observedUsdClp, setObservedUsdClp] = useState<number | null>(null);
 
     const [period, setPeriod] = useState<TimePeriod>('TOTAL');
-    const [globalHistory, setGlobalHistory] = useState<{ date: string; prices: Record<string, number>; fx?: number | null }[]>([]);
     const [actionError, setActionError] = useState('');
 
-    const [sinPrecios, falloPrecios] = useState(false);
-    const [sinHistoria, falloHistoria] = useState(false);
-    const simbolos = [...new Set(items.map(i=>i.ticker))].sort().join(',');
-    // Cada efecto ignora su respuesta si el portafolio cambió mientras esperaba (evita pisar datos nuevos)
-    useEffect(() => {
-      if (!simbolos) return;
-      const controller = new AbortController();
-      fetch('/api/portfolio/live?symbols='+encodeURIComponent(simbolos)+'&t='+Date.now(), {signal:controller.signal})
-        .then(res => (res.ok ? res.json() : null))
-        .then(data => {
-          if (controller.signal.aborted) return;
-          falloPrecios(!data || !!data.error || !Object.keys(data).length);
-          setLivePrices(data && !data.error ? data : {});
-        })
-        .catch(() => { if (!controller.signal.aborted) { falloPrecios(true); setLivePrices({}); } });
-      return () => controller.abort();
-    }, [simbolos]);
-
-    useEffect(() => {
-      // Dólar observado del día (Banco Central vía mindicador.cl)
-      fetchUsdClp().then(rate => { if (rate) setObservedUsdClp(rate); });
-    }, []);
-
-    useEffect(() => {
-      if (items.length === 0) return;
-      const controller = new AbortController();
-      fetch('/api/portfolio/history', {
-        signal: controller.signal,
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ items: items.map(i => ({ ticker: i.ticker, purchase_date: i.purchase_date || null })) })
-      })
-        .then(res => (res.ok ? res.json() : null))
-        .then((data: { dates: string[]; fx: (number | null)[]; series: Record<string, (number | null)[]> } | null) => {
-          if (controller.signal.aborted) return;
-          if (!data?.dates?.length) throw Error();
-          falloHistoria(false);
-          // La ruta responde en columnas (más liviano); aquí se arma una fila por día
-          setGlobalHistory(data.dates.map((date, k) => {
-            const prices: Record<string, number> = {};
-            for (const [ticker, values] of Object.entries(data.series)) {
-              if (values[k] !== null) prices[ticker] = values[k] as number;
-            }
-            return { date, prices, fx: data.fx[k] };
-          }));
-        })
-        .catch(() => { if (!controller.signal.aborted) { falloHistoria(true); setGlobalHistory([]); } });
-      return () => controller.abort();
-    }, [items]);
-
-    // Dólar de hoy: el observado del Banco Central o, si no responde, el último del historial
-    const lastHistoryDay = globalHistory[globalHistory.length - 1];
-    const usdClpRate = observedUsdClp ?? lastHistoryDay?.fx ?? 950;
-    // Precio actual: el en vivo o, si Yahoo no lo trae, el último cierre conocido (nunca el costo)
-    const currentPriceOf = (ticker: string): number | undefined => livePrices[ticker] ?? lastHistoryDay?.prices[ticker];
+    const {globalHistory,currentPriceOf,usdClpRate,toCLP,sinHistoria,sinPrecios} = useValorCartera(items);
 
   // Calculamos KPIs
   let totalInvestedUSD = 0;
@@ -162,12 +105,6 @@ const COLORS_CLP = ['#34d399', '#10b981', '#059669', '#047857', '#065f46', '#064
 
   // Dólar de cada fecha según el historial (o el de hoy si no hay dato), para medir el resultado
   // real en pesos: un activo en dólares también gana o pierde por el tipo de cambio.
-  const fxSeries = new Map<string, number>();
-  globalHistory.forEach(d => { if (d.fx) fxSeries.set(d.date, d.fx); });
-  const fxDates = [...fxSeries.keys()];
-  const fxOn = (date?: string | null) => (date ? valueOn(fxSeries, fxDates, date) : undefined) ?? usdClpRate;
-  const toCLP = (value: number, currency: string, date?: string | null) =>
-    currency === 'CLP' ? value : value * (date === undefined ? usdClpRate : fxOn(date));
 
   // Valor diario real en pesos: cada activo cuenta desde su fecha de compra, con el dólar de ese día
   const chartHistoryData = globalHistory.length > 0

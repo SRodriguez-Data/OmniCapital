@@ -80,6 +80,7 @@ export function clasificar(
   cats: Pick<Categoria, "id" | "code">[],
   rules: Regla[],
   examples: Pick<Movimiento, "raw_description" | "category_id" | "type">[],
+  cuenta?: string,
 ) {
   const key = patron(e.raw_description),
     name = title(key) || e.raw_description;
@@ -97,6 +98,17 @@ export function clasificar(
     classification_status,
     matched_rule,
   });
+  // Las excepciones privadas se limitan a la cuenta y a la glosa completa.
+  const especial = (cat: string) => cats.some(c => c.id === cat && (c.code === "investment" || c.code === "third_party"));
+  if (cuenta) {
+    const base = "account:" + cuenta + ":" + e.type + ":" + normalizar(e.raw_description.split(" · ref ")[0]) + ":";
+    for (const monto of [String(e.amount), "*"]) {
+      const r = rules.find(r => r.match_type === "exact" && r.keyword_pattern === base + monto && especial(r.category_id));
+      if (r) return result(r.category_id, "auto_rule", 1, r.merchant_name, r.id);
+    }
+  }
+  rules = rules.filter(r => !especial(r.category_id) && !r.keyword_pattern.startsWith("account:"));
+  examples = examples.filter(x => !especial(x.category_id));
   if (e.type === "expense" && !admiteRegla(e))
     return result(id("other"), "needs_review", 0);
   const rule =

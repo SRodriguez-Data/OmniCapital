@@ -177,7 +177,7 @@ export default function Finanzas({ uid }: { uid: string }) {
           const remember =
             comercioIdentificado &&
             data.has("recordar") &&
-            c.code !== "internal";
+            !["internal","investment","third_party"].includes(c.code ?? "");
           hacer(async () => {
             await supabase
               .rpc("finance_confirm", {
@@ -230,7 +230,7 @@ export default function Finanzas({ uid }: { uid: string }) {
       </form>
     );
   }
-  const interna = cats.find((c) => c.code === "internal")?.id;
+  const excluidas = cats.filter(c => ["internal","investment","third_party"].includes(c.code ?? "")).map(c => c.id);
   const desde = [
     desplazar(hoy().slice(0, 7), -11),
     rows.at(-1)?.date.slice(0, 7) ?? hoy().slice(0, 7),
@@ -257,7 +257,7 @@ export default function Finanzas({ uid }: { uid: string }) {
   function coincide(x: Movimiento) {
     if (tipo === "salidas" || tipo === "entradas")
       return (
-        x.category_id !== interna &&
+        !excluidas.includes(x.category_id) &&
         (x.type === "income") === (tipo === "entradas")
       );
     return !tipo || tipo === x.type;
@@ -566,6 +566,29 @@ export default function Finanzas({ uid }: { uid: string }) {
           )}
           {tab === 3 && (
             <>
+              <form onSubmit={e => {
+                e.preventDefault();
+                const form = e.currentTarget, f = new FormData(form);
+                const id = f.get("cuentaSaldo"), valor = f.get("actual");
+                const flujo = rows.filter(x => x.account_id === id).reduce(
+                  (s,x) => s + (x.type === "income" ? x.amount : -x.amount), 0);
+                hacer(async () => {
+                  await api({action:"opening",account_id:id,balance:valor === "" ? null : Number(valor)-flujo});
+                  await cargar();
+                  form.reset();
+                  setMensaje("Saldo actualizado");
+                });
+              }}>
+                <h3>Saldo actual · CLP</h3>
+                <p>Elige la cuenta y escribe el saldo de hoy en pesos, sin puntos. En tarjetas anota la deuda con signo negativo. Para quitar el saldo, deja el monto vacío.</p>
+                <select name="cuentaSaldo" required defaultValue="" aria-label="Cuenta del saldo">
+                  <option value="" disabled>Elegir cuenta</option>
+                  {elecciones(cuentas)}
+                </select>
+                <input type="number" step="1" name="actual" aria-label="Saldo actual" placeholder="Saldo de hoy"/>
+                <small>Calculamos el saldo inicial a partir del historial. Si importas movimientos anteriores, vuelve a ajustar el saldo.</small>
+                <button className="primary">Actualizar saldo</button>
+              </form>
               <form
                 onSubmit={(e) => {
                   e.preventDefault();

@@ -13,6 +13,8 @@ import {
 } from "lucide-react";
 import { desplazar, panel } from "@/lib/finanzas/panel";
 import type { Movimiento, Categoria, Cuenta } from "@/lib/finanzas/motor";
+import { usePortfolio } from "../context/PortfolioContext";
+import { useValorCartera } from "./useValorCartera";
 import { hoy } from "@/lib/finanzas/cartola";
 
 const meses =
@@ -123,7 +125,9 @@ export function PanelMensual({
   ver,
 }: Props) {
   const interna = cats.find((c) => c.code === "internal")?.id;
-  const p = panel(rows, mes, banco, interna);
+  const inversion = cats.find(c => c.code === "investment")?.id;
+  const terceros = cats.find(c => c.code === "third_party")?.id;
+  const p = panel(rows, mes, banco, interna, inversion, terceros);
   const { actual: a, anterior: b } = p;
   const max = Math.max(1, ...p.serie.flatMap((s) => [s.gastos, s.ingresos]));
   const color = (i: number) =>
@@ -138,9 +142,10 @@ export function PanelMensual({
   });
   return (
     <div className="ledger-grid">
+      {!banco && <Patrimonio cuentas={cuentas} rows={rows}/>}
       <article className="ledger-hero">
         <div className="line-title">
-          <span>Balance del mes</span>
+          <span>{banco ? "Flujo de la cuenta" : "Ahorro del mes"}</span>
           <span className="currency">CLP</span>
         </div>
         <strong>{pesos(a.neto)}</strong>
@@ -172,6 +177,9 @@ export function PanelMensual({
             </button>
           ))}
         </div>
+        {inversion && <button className="aporte" onClick={() => ver({cat: inversion})}>
+          Aportes netos a inversión · {pesos(p.aportes)} <ChevronRight size={15}/>
+        </button>}
       </article>
       <article className="trend">
         <div className="line-title">
@@ -307,8 +315,7 @@ export function PanelMensual({
         })}
         {!p.cuentas.length && <p>Sin cargos en las cuentas seleccionadas.</p>}
         <small>
-          Las salidas incluyen gastos y transferencias enviadas. Se excluyen los
-          traspasos propios del balance y los gráficos.
+          El ahorro mensual es lo que ingresó menos lo que gastaste. Los traspasos propios, aportes y retiros de inversión y pagos de terceros quedan fuera del cálculo.
         </small>
       </article>
       <button className="review-link" onClick={() => ver({ pendientes: true })}>
@@ -357,4 +364,33 @@ export function PanelMensual({
       </article>
     </div>
   );
+}
+
+function Patrimonio({cuentas,rows}: {cuentas:Cuenta[];rows:Movimiento[]}) {
+  const {items,loading,error,isDemo,isCartolaMode} = usePortfolio();
+  const {valor,costo,usaCierre,sinHistoria,sinPrecios} = useValorCartera(items);
+  const bolsa = loading || error || isDemo || isCartolaMode ? null : valor;
+  const disponibles = cuentas.filter(c => c.balance != null || rows.some(x => x.account_id === c.id));
+  function saldo(lista: Cuenta[]) {
+    if (!lista.length || lista.some(c => c.balance == null)) return null;
+    const ids = new Set(lista.map(c => c.id));
+    return rows.reduce((s,x) => s + (ids.has(x.account_id) ? (x.type === "income" ? x.amount : -x.amount) : 0),
+      lista.reduce((s,c) => s + Number(c.balance),0));
+  }
+  const banco = saldo(disponibles.filter(c => c.type !== "Crédito"));
+  const neto = saldo(disponibles);
+  const resultado = bolsa != null && costo != null && costo > 0 ? bolsa - costo : null;
+  const monto = (x:number|null) => x == null ? "—" : pesos(x);
+  return <article className="wealth">
+    <div className="line-title"><h3>Patrimonio actual</h3><small>Hoy · CLP</small></div>
+    <div className="wealth-values">
+      <div><small>Ahorro invertido</small><strong>{monto(bolsa)}</strong></div>
+      <div><small>Disponible en cuentas</small><strong>{monto(banco)}</strong></div>
+      <div><small>Total neto</small><strong>{monto(neto != null && bolsa != null ? neto + bolsa : null)}</strong></div>
+    </div>
+    {bolsa == null ? <small>{error || (loading ? "Cargando cartera…" : sinHistoria || sinPrecios ? "Faltan cotizaciones o tipo de cambio." : "Esperando cotizaciones y tipo de cambio…")}</small> :
+      <small>Mi portafolio · {items.length} posiciones{usaCierre ? " · Incluye precios de cierre" : ""}
+      {resultado != null && costo ? " · Resultado sobre el costo " + pesos(resultado) + " (" + (resultado/costo).toLocaleString("es-CL",{style:"percent",maximumFractionDigits:2}) + ")" : items.length ? " · Rentabilidad pendiente de datos de compra" : ""}</small>}
+    {neto == null && <small>Faltan saldos iniciales para calcular el total con las tarjetas. El ahorro invertido ya incluye la rentabilidad.</small>}
+  </article>
 }

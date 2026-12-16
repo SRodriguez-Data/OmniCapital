@@ -668,3 +668,15 @@
     font-size: 17px;
   }
 }
+
+.money .wealth {grid-column:1/-1}
+.money .wealth-values {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:16px 0}
+.money .wealth-values strong {display:block;font-size:clamp(18px,2.2vw,25px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.money .wealth-values div:first-child strong {color:#0ca789}
+.money .wealth > small {display:block;margin-top:6px;line-height:1.5}
+.money .ledger-grid .ledger-hero button.aporte {display:flex;align-items:center;gap:4px;color:inherit;margin-top:14px;padding:12px 0 0;border-top:1px solid #ffffff40;font-size:13px}
+@media(max-width:700px){
+  .money .wealth-values {grid-template-columns:1fr 1fr;gap:10px}
+  .money .wealth-values div:first-child {grid-column:1/-1}
+  .money .wealth-values div:first-child strong {font-size:26px}
+}

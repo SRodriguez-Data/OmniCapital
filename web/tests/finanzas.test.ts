@@ -109,3 +109,29 @@ test("Dos avisos por el mismo monto pueden ser movimientos diferentes",()=>{
  assert.doesNotMatch(enviado.raw_description,/Ejemplo/)
  assert.throws(()=>comprobante("Le ha transferido $5.000 Datos de la transferencia Banco Banco Falabella Fecha 01/06/2026 Monto $6.000 ID TEF_SIMULADO"))
 })
+
+import { panel } from "../src/lib/finanzas/panel";
+test("las excepciones se limitan por cuenta, glosa y monto", () => {
+  const c = [...cats,{id:"t",code:"third_party"}];
+  const regla:Regla = {id:"r",match_type:"exact",merchant_name:"Tienda",category_id:"t",
+    keyword_pattern:"account:a:expense:TIENDA:10000"};
+  const aplicar = (cuenta:string, monto:number, palabra="TIENDA",r=regla) =>
+    clasificar({...compra(palabra),amount:monto},c,[r],[],cuenta).category_id;
+  assert.equal(aplicar("a",10000),"t");
+  assert.notEqual(aplicar("b",10000),"t");
+  assert.notEqual(aplicar("a",9000),"t");
+  assert.notEqual(aplicar("a",10000,"OTRA TIENDA"),"t");
+  assert.equal(aplicar("a",500,"TIENDA",{...regla,keyword_pattern:"account:a:expense:TIENDA:*"}),"t");
+});
+test("aportes, retiros y pagos de terceros no alteran ahorro ni gráficos", () => {
+  const rows = ["income","shop","i","i","t","internal"].map((category_id,n) => ({
+    ...compra("Tienda"),category_id,id:String(n),merchant_name:"Tienda",account_id:"a",
+    amount:[100,30,40,10,20,60][n],type: n===0||n===3 ? "income" as const : "expense" as const,
+    confidence_score:1,classification_status:"confirmed"
+  }));
+  const p = panel(rows,"2026-12","","internal","i","t");
+  assert.equal(p.actual.neto,70);
+  assert.equal(p.aportes,30);
+  assert.equal(p.cuentas[0].total,30);
+  assert.equal(p.categorias.length,1);
+});
