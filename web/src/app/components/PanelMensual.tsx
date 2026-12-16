@@ -11,6 +11,7 @@ import {
   Wallet,
   ArrowRight,
 } from "lucide-react";
+import { creditBreakdown } from "@/lib/finanzas/motor";
 import { desplazar, panel } from "@/lib/finanzas/panel";
 import type { Movimiento, Categoria, Cuenta } from "@/lib/finanzas/motor";
 import { usePortfolio } from "../context/PortfolioContext";
@@ -142,7 +143,7 @@ export function PanelMensual({
   });
   return (
     <div className="ledger-grid">
-      {!banco && <Patrimonio cuentas={cuentas} rows={rows}/>}
+      {!banco && <Patrimonio cuentas={cuentas} rows={rows} third={terceros}/>}
       <article className="ledger-hero">
         <div className="line-title">
           <span>{banco ? "Flujo de la cuenta" : "Ahorro del mes"}</span>
@@ -366,7 +367,7 @@ export function PanelMensual({
   );
 }
 
-function Patrimonio({cuentas,rows}: {cuentas:Cuenta[];rows:Movimiento[]}) {
+function Patrimonio({cuentas,rows,third}: {cuentas:Cuenta[];rows:Movimiento[];third?:string}) {
   const {items,loading,error,isDemo,isCartolaMode} = usePortfolio();
   const {valor,costo,usaCierre,sinHistoria,sinPrecios} = useValorCartera(items);
   const bolsa = loading || error || isDemo || isCartolaMode ? null : valor;
@@ -378,7 +379,13 @@ function Patrimonio({cuentas,rows}: {cuentas:Cuenta[];rows:Movimiento[]}) {
       lista.reduce((s,c) => s + Number(c.balance),0));
   }
   const banco = saldo(disponibles.filter(c => c.type !== "Crédito"));
-  const neto = saldo(disponibles);
+  const cards=disponibles.filter(c=>c.type==="Crédito").map(c=>{
+    const balance=saldo([c]);
+    const split=balance==null||c.shareError?null:creditBreakdown(balance,c.share??null,rows.filter(x=>x.account_id===c.id),third);
+    return {c,balance,split};
+  });
+  const neto=banco==null||cards.some(x=>!x.split||x.split.review)?null:
+    banco+cards.reduce((s,x)=>s+Math.max(0,x.balance!)-x.split!.personal,0);
   const resultado = bolsa != null && costo != null && costo > 0 ? bolsa - costo : null;
   const monto = (x:number|null) => x == null ? "—" : pesos(x);
   return <article className="wealth">
@@ -388,9 +395,15 @@ function Patrimonio({cuentas,rows}: {cuentas:Cuenta[];rows:Movimiento[]}) {
       <div><small>Disponible en cuentas</small><strong>{monto(banco)}</strong></div>
       <div><small>Total neto</small><strong>{monto(neto != null && bolsa != null ? neto + bolsa : null)}</strong></div>
     </div>
+    {cards.map(({c,split})=><div key={c.id} className="credit-split">
+      <b>{c.name} · deuda total {monto(split?.debt??null)}</b>
+      {split&&!split.review?<><span>Mi parte <b>{monto(split.personal)}</b></span>
+      <span>{c.share?.label||"Terceros"} <b>{monto(split.other)}</b></span></>:<small>Desglose pendiente. Revisa el saldo y la parte de terceros en Ajustes.</small>}
+      {c.share&&<small>Al {c.share.date}{c.share.remaining?" · "+c.share.remaining+" cuotas pendientes a esa fecha":""}. El total neto descuenta solo tu parte.</small>}
+    </div>)}
     {bolsa == null ? <small>{error || (loading ? "Cargando cartera…" : sinHistoria || sinPrecios ? "Faltan cotizaciones o tipo de cambio." : "Esperando cotizaciones y tipo de cambio…")}</small> :
       <small>Mi portafolio · {items.length} posiciones{usaCierre ? " · Incluye precios de cierre" : ""}
       {resultado != null && costo ? " · Resultado sobre el costo " + pesos(resultado) + " (" + (resultado/costo).toLocaleString("es-CL",{style:"percent",maximumFractionDigits:2}) + ")" : items.length ? " · Rentabilidad pendiente de datos de compra" : ""}</small>}
-    {neto == null && <small>Faltan saldos iniciales para calcular el total con las tarjetas. El ahorro invertido ya incluye la rentabilidad.</small>}
+    {neto == null && <small>Revisa los saldos y las deudas compartidas para calcular el total. El ahorro invertido ya incluye la rentabilidad.</small>}
   </article>
 }

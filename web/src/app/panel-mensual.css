@@ -680,3 +680,6 @@
   .money .wealth-values div:first-child {grid-column:1/-1}
   .money .wealth-values div:first-child strong {font-size:26px}
 }
+
+.money .credit-split {display:flex;flex-wrap:wrap;gap:8px 22px;border-top:1px solid var(--edge);padding:12px 0;font-size:14px;font-variant-numeric:tabular-nums}
+.money .credit-split small {flex-basis:100%}

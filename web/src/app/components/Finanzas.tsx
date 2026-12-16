@@ -9,6 +9,7 @@ import {
   type Entrada,
   type Movimiento,
   type Cuenta,
+  type CreditShare,
   type Categoria,
   type Tipo,
 } from "@/lib/finanzas/motor";
@@ -98,7 +99,14 @@ export default function Finanzas({ uid }: { uid: string }) {
       all.push(...data);
       if (data.length < 500) break;
     }
-    setCuentas(a.data);
+    const accounts=await Promise.all(a.data.map(async item=>{
+      if(item.type!=="Crédito")return item;
+      try {
+        const {share}=await api({action:"creditShare",account_id:item.id});
+        return {...item,share:share as CreditShare|null};
+      }catch{return {...item,shareError:true}}
+    }));
+    setCuentas(accounts);
     setCategorias(k.data);
     setMovimientos(all);
   }, [uid]);
@@ -589,6 +597,20 @@ export default function Finanzas({ uid }: { uid: string }) {
                 <small>Calculamos el saldo inicial a partir del historial. Si importas movimientos anteriores, vuelve a ajustar el saldo.</small>
                 <button className="primary">Actualizar saldo</button>
               </form>
+              {cuentas.filter(c=>c.type==="Crédito").map(c=><form key={c.id} onSubmit={e=>{
+                e.preventDefault();
+                const covered=Number(new FormData(e.currentTarget).get("covered"));
+                hacer(async()=>{
+                  await api({action:"setCreditShare",account_id:c.id,covered});
+                  await cargar();
+                  setMensaje("Saldo de terceros actualizado");
+                });
+              }}>
+                <h3>{c.name} · deuda de terceros</h3>
+                <p>Actualiza primero el saldo total de la tarjeta. Indica la parte que otra persona tiene pendiente de pago, en pesos positivos. Usa 0 cuando termine. Este ajuste reemplaza el desglose anterior y no registra un pago.</p>
+                <input type="number" name="covered" aria-label="Pendiente de terceros" min="0" step="1" required placeholder="Monto pendiente" />
+                <button className="primary">Guardar desglose</button>
+              </form>)}
               <form
                 onSubmit={(e) => {
                   e.preventDefault();

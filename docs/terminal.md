@@ -1,6 +1,6 @@
 # OmniCapital Terminal
 
-La terminal es un entorno de investigación de solo lectura. Se abre en **Inversiones → Terminal** o en [la vista local](http://127.0.0.1:3377/terminal). La página independiente puede usarse sin iniciar sesión con las instantáneas públicas. Las posiciones personales requieren la sesión normal de OmniCapital. La aplicación no recibe archivos de importación en el servidor.
+La terminal es un entorno de investigación de solo lectura. Se abre en [OmniCapital Terminal](https://quantum-trader-app.vercel.app/terminal), en **Inversiones → Terminal** o en [la vista local](http://127.0.0.1:3377/terminal). La página independiente puede usarse sin iniciar sesión con las instantáneas públicas. Las posiciones personales requieren la sesión normal de OmniCapital. La aplicación no recibe archivos de importación en el servidor.
 
 ## Inicio en este equipo
 
@@ -83,4 +83,6 @@ Para estados anuales selecciona un emisor USD e importa date y las columnas disp
 - BT aplica la señal del cierre anterior en el cierre siguiente, cobra costos por lado y no liquida al final. La referencia no descuenta comisiones. No se utilizan fundamentales revisados para señales. Permanecen sesgos por selección del universo actual, disponibilidad, supervivencia y ajustes de datos.
 - YAS resuelve la TIR por bisección para pagos iguales y redención a la par en fecha de cupón. Sin interés corrido, opciones ni riesgo de impago. MACRO compara períodos exactos y usa el último registro del mes o de diciembre para el cambio anual. Las tasas se comparan en puntos porcentuales y los niveles mediante variación relativa.
 
-La vista no invoca rutas de órdenes, pagos, agentes de trading ni escritura de cartera. No incluye publicación, activación de operaciones ni cambios a los procesos de inversión existentes.
+La vista no invoca rutas de órdenes, pagos, agentes de trading ni escritura de cartera. La versión web lee las instantáneas desde el contenedor privado terminal-research (current.json) cuando falta la copia local. El servidor mantiene una caché de cinco minutos. La tarea de GitHub Actions se programa para las 12:42 UTC y conserva los últimos datos disponibles si un proveedor falla. Solo sincroniza el catálogo, informes públicos seleccionados y series macroeconómicas. Las fechas de cada fuente determinan la vigencia.
+
+En Finanzas, el desglose de tarjetas requiere sesión y titularidad de la cuenta. Se guarda por usuario y tarjeta en el contenedor privado finance-credit-shares, separado de la investigación pública. El patrimonio personal descuenta la parte propia. Si hay abonos posteriores que requieren conciliación, actualiza el saldo total y el importe pendiente de terceros en Ajustes.

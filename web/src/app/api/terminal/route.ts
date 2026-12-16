@@ -5,11 +5,35 @@ import { rateLimit } from "@/lib/rateLimit";
 import { supabase } from "@/lib/supabase";
 
 const root = path.join(process.cwd(), ".terminal");
+type PublicBundle=Record<string,{asOf:string;data:unknown}>;
+let last:{expires:number;bundle:PublicBundle}|undefined;
+let inflight:Promise<PublicBundle>|undefined;
+async function remote(){
+  if(last && last.expires>Date.now())return last.bundle;
+  if(inflight)return inflight;
+  const url=process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key=process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if(!url||!key)return {};
+  inflight=(async()=>{
+    const headers:Record<string,string>={apikey:key};
+    if(key.startsWith("ey"))headers.Authorization="Bearer "+key;
+    const response=await fetch(url+"/storage/v1/object/authenticated/terminal-research/current.json",
+      {headers,cache:"no-store",redirect:"error",signal:AbortSignal.timeout(12000)});
+    if(!response.ok)throw Error("Datos no disponibles");
+    const bundle=await response.json() as PublicBundle;
+    if(!bundle.catalog)throw Error("Catálogo incompleto");
+    last={bundle,expires:Date.now()+300000};
+    return bundle;
+  })().catch(()=>last?.bundle??{}).finally(()=>{inflight=undefined});
+  return inflight;
+}
 async function cache(name: string) {
   try {
     return JSON.parse(await readFile(path.join(root, name + ".json"), "utf8"));
   } catch {
-    return null;
+    if(name.startsWith("px-"))return null;
+    const bundle:PublicBundle=await remote();
+    return bundle[name]??null;
   }
 }
 async function history(ticker: string) {
@@ -59,6 +83,11 @@ export async function GET(req: Request) {
   try {
     if (!s) {
       const names = await readdir(root).catch(() => [] as string[]);
+      if(!names.includes("catalog.json")){
+        const bundle=await remote();
+        names.push(...Object.keys(bundle).map(k=>k+".json"));
+        if(!names.includes("catalog.json"))return Response.json({error:"Sin catálogo de investigación"},{status:503});
+      }
       const series = await Promise.all(
         names
           .filter((x) => /^macro-[\w.-]+\.json$/.test(x))

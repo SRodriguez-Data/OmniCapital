@@ -69,12 +69,31 @@ export async function POST(request: Request) {
       }
       const { data } = await db
         .from("accounts")
-        .select("id")
+        .select("id,type")
         .eq("user_id", user_id)
         .eq("id", body.account_id)
         .maybeSingle();
       if (!data) return fail("Cuenta inválida.", 403);
       account_id = data.id;
+      if(body.action === "creditShare" || body.action === "setCreditShare"){
+        if(data.type!=="Crédito")return fail("Elige una tarjeta de crédito");
+        const store=db.storage.from("finance-credit-shares");
+        const path=user_id+"/"+account_id+".json";
+        if(body.action==="setCreditShare"){
+          const covered=body.covered;
+          if(!Number.isSafeInteger(covered)||covered<0||covered>999999999999)return fail("Importe inválido.");
+          const date=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Santiago"}).format(new Date());
+          const {error}=await store.upload(path,JSON.stringify({covered,date}),{upsert:true,contentType:"application/json",cacheControl:"0"});
+          if(error)return fail("No se pudo guardar el importe de terceros.",503);
+          return json({updated:true});
+        }
+        const {data:files,error}=await store.list(user_id,{search:account_id+".json"});
+        if(error)return fail("No se pudo comprobar el saldo de terceros.",503);
+        if(!files.some(f=>f.name===account_id+".json"))return json({share:null});
+        const {data:file,error:readError}=await store.download(path);
+        if(readError||!file)return fail("No se pudo leer el saldo de terceros.",503);
+        return json({share:JSON.parse(await file.text())});
+      }
       if (body.action === "opening") {
         const balance = body.balance;
         if (balance !== null && (!Number.isSafeInteger(balance) || Math.abs(balance) > 999999999999))

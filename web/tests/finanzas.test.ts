@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   clasificar,
+  creditBreakdown,
+  type Movimiento,
   patron,
   resumen,
   type Entrada,
@@ -134,4 +136,17 @@ test("aportes, retiros y pagos de terceros no alteran ahorro ni gráficos", () =
   assert.equal(p.aportes,30);
   assert.equal(p.cuentas[0].total,30);
   assert.equal(p.categorias.length,1);
+});
+
+test("Tarjeta compartida separa deuda, cuotas ya financiadas y mantención", () => {
+  const share = { covered:800, date:"2026-12-14", label:"TIENDA", remaining:4, installment:200 };
+  const row: Movimiento = {...compra("TIENDA 2/6"), id:"1", account_id:"card", category_id:"third",
+    merchant_name:"TIENDA", confidence_score:1, classification_status:"confirmed", amount:200};
+  const split = creditBreakdown(-1210, share, [row, {...row, id:"2", amount:10, raw_description:"Mantención"}], "third");
+  assert.deepEqual(split,{debt:1010, other:810, personal:200, review:false});
+  assert.deepEqual(creditBreakdown(-1000,share,[{...row,date:share.date}],"third"),
+    {debt:1000,other:800,personal:200,review:false});
+  assert.equal(creditBreakdown(-1000,null,[]).personal,1000);
+  assert.equal(creditBreakdown(-800,share,[{...row,type:"income"}],"third").review,true);
+  assert.equal(creditBreakdown(-700,share,[]).review,true);
 });

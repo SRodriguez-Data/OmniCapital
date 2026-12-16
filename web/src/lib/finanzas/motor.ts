@@ -17,6 +17,8 @@ export type Cuenta = {
   name: string;
   type: string;
   balance: number | null;
+  share?: CreditShare|null;
+  shareError?:boolean;
 };
 export type Movimiento = Entrada & {
   id: string;
@@ -167,4 +169,18 @@ export function resumen(rows: Entrada[]) {
     if (r.type === "income") ingresos += r.amount;
     else gastos += r.amount;
   return { ingresos, gastos, neto: ingresos - gastos };
+}
+
+export type CreditShare = {covered:number;date:string;label?:string;remaining?:number;installment?:number};
+export function creditBreakdown(balance:number, share:CreditShare|null, rows:Movimiento[], third?:string){
+  const debt=Math.max(0,-balance);
+  if(!share)return {debt,other:0,personal:debt,review:false};
+  const movements=rows.filter(x=>x.date>share.date);
+  // La deuda informada ya incluye las cuotas futuras de la compra.
+  const charges=movements.filter(x=>x.category_id===third&&x.type!=="income");
+  const included=charges.filter(x=>share.label&&normalizar(x.raw_description).split(" ").includes(normalizar(share.label))&&Math.abs(x.amount-(share.installment??0))<=3).slice(0,share.remaining??0).reduce((a,x)=>a+x.amount,0);
+  const gross=Math.max(0,-balance-included);
+  const other=share.covered+charges.reduce((s,x)=>s+x.amount,0)-included;
+  const review=other>gross||movements.some(x=>x.type==="income"&&other>0);
+  return {debt:gross,other:Math.min(gross,other),personal:Math.max(0,gross-other),review};
 }
