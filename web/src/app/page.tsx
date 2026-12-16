@@ -29,12 +29,15 @@ import { usePortfolio } from './context/PortfolioContext';
 
 const Finanzas = dynamic(() => import('./components/Finanzas'), { loading: () => <p className="p-6">Cargando finanzas…</p> });
 
-type Pestana = 'ASESOR' | 'PORTFOLIO' | 'RECOMENDACIONES' | 'BUSCADOR' | 'CALCULADORA' | 'AVISOS' | 'TOP5' | 'DIVIDENDOS' | 'BACKTEST' | 'SIMULACION' | 'DATA_WAREHOUSE';
+const Terminal = dynamic(() => import('./components/terminal/Terminal'), { loading: () => <p className="p-6">Cargando terminal…</p> });
+
+type Pestana = 'TERMINAL' | 'ASESOR' | 'PORTFOLIO' | 'RECOMENDACIONES' | 'BUSCADOR' | 'CALCULADORA' | 'AVISOS' | 'TOP5' | 'DIVIDENDOS' | 'BACKTEST' | 'SIMULACION' | 'DATA_WAREHOUSE';
 
 // `corto` es el nombre en el celular, donde no caben los largos. Las clases van completas para que Tailwind las vea
 const PESTANAS: { id: Pestana; codigo: string; nombre: string; corto: string; icono: LucideIcon; texto: string; linea: string }[] = [
   { id: 'ASESOR', codigo: '★', nombre: 'Tu Asesor', corto: 'Asesor', icono: Sparkles, texto: 'text-emerald-600 dark:text-emerald-400', linea: 'bg-emerald-500' },
   { id: 'DATA_WAREHOUSE', codigo: '00', nombre: 'DATA WAREHOUSE', corto: 'Datos', icono: Database, texto: 'text-orange-600 dark:text-orange-400', linea: 'bg-orange-500' },
+  { id: 'TERMINAL', codigo: '⌘', nombre: 'Terminal', corto: 'Terminal', icono: Activity, texto: 'text-teal-600 dark:text-teal-400', linea: 'bg-teal-500' },
   { id: 'PORTFOLIO', codigo: '01', nombre: 'Mi Portafolio', corto: 'Portafolio', icono: Briefcase, texto: 'text-blue-600 dark:text-blue-400', linea: 'bg-blue-500' },
   { id: 'RECOMENDACIONES', codigo: '02', nombre: 'Mi Diagnóstico IA', corto: 'Diagnóstico', icono: Activity, texto: 'text-indigo-600 dark:text-indigo-400', linea: 'bg-indigo-500' },
   { id: 'TOP5', codigo: '03', nombre: 'Top 5 Oportunidades', corto: 'Top 5', icono: Target, texto: 'text-fuchsia-600 dark:text-fuchsia-400', linea: 'bg-fuchsia-500' },
@@ -340,6 +343,7 @@ export default function Home() {
             >
               {activeTab === 'ASESOR' && <AsesorTab irA={cambiarPestana} />}
               {activeTab === 'DATA_WAREHOUSE' && <DataWarehouseTab onPortfolioUpdate={() => cambiarPestana('PORTFOLIO')} />}
+              {activeTab === 'TERMINAL' && <Terminal />}
               {activeTab === 'PORTFOLIO' && <PortfolioTab />}
               {activeTab === 'RECOMENDACIONES' && <RecommendationsTab />}
               {activeTab === 'TOP5' && <TopOportunidadesTab />}
