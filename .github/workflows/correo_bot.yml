@@ -2,6 +2,7 @@ name: Bot del correo (registra tus compras y ventas)
 
 # Lee el buzón dedicado al que reenvías los comprobantes de tus corredoras (XTB, Racional/Zesty vía Vector Capital y
 # Fintual), registra cada compra o venta en tu cartera guardada y te avisa por Telegram (web/scripts/leer-correo.ts).
+# También lee el estado de cuenta mensual de la CMR y la cartola de Banco Falabella y pasa sus movimientos a Finanzas.
 # No opera ni mueve dinero: solo anota lo que ya hiciste. Sin la clave de aplicación del correo (CORREO_BOT_CLAVE) no
 # hace nada. El registro de las corridas es público: el bot no imprime tickers, cantidades ni montos, solo cuántos hay.
 
@@ -40,8 +41,8 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Test the receipt readers
-        run: npx tsx --test tests/comprobantes.test.ts tests/rebalanceo.test.ts
+      - name: Test the receipt and statement readers
+        run: npx tsx --test tests/comprobantes.test.ts tests/rebalanceo.test.ts tests/estados.test.ts
 
       - name: Read the mailbox and register trades
         # Lo anotado a mano hasta el 2026-11-21 no se vuelve a leer
@@ -51,6 +52,8 @@ jobs:
           CORREO_BOT_CLAVE: ${{ secrets.CORREO_BOT_CLAVE }}
           CLAVE_PDF_XTB: ${{ secrets.CLAVE_PDF_XTB }}
           CLAVE_PDF_BTG: ${{ secrets.CLAVE_PDF_BTG }}
+          CLAVE_PDF_CMR: ${{ secrets.CLAVE_PDF_CMR }}
+          CLAVE_PDF_FALABELLA: ${{ secrets.CLAVE_PDF_FALABELLA }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
@@ -64,7 +67,7 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           CORRIDA: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          TEXTO="⚠️ El bot del correo no pudo revisar tu buzón. Tus compras siguen sin registrarse hasta que corra bien. Detalle: ${CORRIDA}"
+          TEXTO="⚠️ El bot del correo no pudo revisar tu buzón. Tus compras y gastos siguen sin registrarse hasta que corra bien. Detalle: ${CORRIDA}"
           curl -s -o /dev/null --max-time 30 "https://api.telegram.org/bot${TELEGRAM_TOKEN}/sendMessage" \
             --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
             --data-urlencode "text=${TEXTO}"

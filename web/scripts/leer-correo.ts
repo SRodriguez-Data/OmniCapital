@@ -12,10 +12,15 @@
  *     (para lo que anotaste a mano antes de encender el bot).
  *   - Traspasos entre corredoras (Racional → Zesty), dividendos, comisiones y cartolas mensuales no son operaciones: se ignoran.
  *
+ * Finanzas: el estado de cuenta mensual de la tarjeta CMR y la cartola de la cuenta Banco Falabella (PDF con clave,
+ * src/lib/finanzas/estados.ts) se guardan en Finanzas, en la cuenta que corresponde, sin repetir lo que ya estaba
+ * (src/lib/finanzas/guardar.ts). Si alguna fila no se puede leer, te avisa cuál documento revisar.
+ *
  * El repositorio y sus registros son públicos: el bot no imprime tickers, cantidades ni montos, solo cuántos hay.
  * El detalle va a tu Telegram.
  *
- * Variables: CORREO_BOT, CORREO_BOT_CLAVE (clave de aplicación de Google), CLAVE_PDF_* (claves de los PDF), SUPABASE_URL,
+ * Variables: CORREO_BOT, CORREO_BOT_CLAVE (clave de aplicación de Google), CLAVE_PDF_* (claves de los PDF, también
+ * CLAVE_PDF_CMR y CLAVE_PDF_FALABELLA de los bancos), SUPABASE_URL,
  * SUPABASE_SECRET_KEY, TELEGRAM_TOKEN, TELEGRAM_CHAT_ID y AGENTE_USUARIO (el user_id de Supabase del dueño).
  * Sin CORREO_BOT_CLAVE no hace nada.
  *
@@ -32,6 +37,8 @@ import { textoDePdf } from '../src/lib/CartolaParser';
 import { leerComprobante, juntar, yaRegistrada, type Operacion } from '../src/lib/comprobantes';
 import { leerEjecucion } from '../src/lib/ejecucion';
 import { registrarEjecucion } from '../src/lib/ejecucionBase';
+import { leerEstadoBancario, paginasDePdf } from '../src/lib/finanzas/estados';
+import { cuentaDelEstado, importarEstado } from '../src/lib/finanzas/guardar';
 import { abrirPdf, clavesPdf } from './claves-pdf.mjs';
 
 const ETIQUETA_LISTO = 'omnicapital-procesado';
@@ -133,6 +140,48 @@ async function aplicar(db: SupabaseClient, usuario: string, o: Operacion): Promi
   return { destino: r.estado >= 500 ? 'reintentar' : 'revisar', texto: `${nombre}: ${r.error}` };
 }
 
+// --- Finanzas: estados de cuenta de los bancos -------------------------------------------------------------------------
+
+const DEL_BANCO = /@(?:[\w-]+\.)*(?:cmr\.cl|bancofalabella\.cl)\b/i;
+const fechaCorta = (iso: string) => iso.split('-').reverse().join('/');
+
+interface ResultadoFinanzas { lineas: string[]; avisos: string[]; nuevos: number; yaEstaban: number; reintentar: boolean }
+
+async function finanzas(db: SupabaseClient, usuario: string, c: Correo, claveS: string[]): Promise<ResultadoFinanzas> {
+  const r: ResultadoFinanzas = { lineas: [], avisos: [], nuevos: 0, yaEstaban: 0, reintentar: false };
+  let leidos = 0;
+  for (const a of c.adjuntos) {
+    let estado;
+    try {
+      estado = leerEstadoBancario(await paginasDePdf(await abrirPdf(a.datos, claveS)));
+    } catch (e) {
+      const conClave = (e as { name?: string })?.name === 'PasswordException';
+      r.avisos.push(conClave
+        ? `No pude abrir "${a.nombre}": falta o no sirve su clave (CLAVE_PDF_CMR o CLAVE_PDF_FALABELLA).`
+        : `No pude leer "${a.nombre}": ${e instanceof Error ? e.message : 'formato desconocido'}`);
+      continue;
+    }
+    if (!estado) continue;
+    leidos++;
+    try {
+      const cuenta = await cuentaDelEstado(db, usuario, estado.banco);
+      if (!cuenta) { r.avisos.push(`${estado.banco}: no encontré una sola cuenta de Finanzas donde guardarlo (revisa los nombres en Ajustes).`); continue; }
+      const hecho = await importarEstado(db, usuario, cuenta.id, estado, { simular });
+      const nuevos = simular ? hecho.nuevos.length : hecho.guardados;
+      r.nuevos += nuevos;
+      r.yaEstaban += hecho.yaEstaban;
+      r.lineas.push(`💳 ${cuenta.name}, del ${fechaCorta(estado.desde)} al ${fechaCorta(estado.hasta)}: ${nuevos} movimiento${nuevos === 1 ? '' : 's'} ${simular ? 'por guardar' : 'nuevos en Finanzas'}${hecho.yaEstaban ? ` (${hecho.yaEstaban} ya estaban)` : ''}.`);
+      if (estado.sinLeer) r.avisos.push(`${cuenta.name}: ${estado.sinLeer} fila${estado.sinLeer === 1 ? '' : 's'} del documento "${a.nombre}" no se pudo leer; agrégala a mano en Finanzas.`);
+    } catch {
+      r.reintentar = true; // la base no respondió: el correo se vuelve a leer en la próxima corrida
+    }
+  }
+  if (!leidos && !r.avisos.length && c.adjuntos.length && /estado de cuenta|cartola/i.test(c.asunto + ' ' + c.adjuntos.map(a => a.nombre).join(' '))) {
+    r.avisos.push(`Llegó "${c.asunto}" del banco, pero no reconozco el formato de su PDF: no lo guardé en Finanzas.`);
+  }
+  return r;
+}
+
 async function telegram(texto: string) {
   const token = (process.env.TELEGRAM_TOKEN ?? '').trim();
   const chat = (process.env.TELEGRAM_CHAT_ID ?? '').trim();
@@ -188,7 +237,7 @@ async function main() {
   const usuarioDb = correos.length ? await dueno(db) : '';
   const lineas: string[] = [];
   const problemas: string[] = [];
-  const cuenta = { registradas: 0, repetidas: 0, base: 0, revisar: 0, reintentar: 0, ignorados: 0 };
+  const cuenta = { registradas: 0, repetidas: 0, base: 0, revisar: 0, reintentar: 0, ignorados: 0, estados: 0, movimientos: 0, movimientosYa: 0 };
 
   for (const c of correos) {
     const marcar = async (etiqueta: string) => {
@@ -198,6 +247,18 @@ async function main() {
     if (lineaBase && c.fecha <= lineaBase) {
       cuenta.base++;
       await marcar(ETIQUETA_LISTO);
+      continue;
+    }
+    if (DEL_BANCO.test(c.de)) {
+      const f = await finanzas(db, usuarioDb, c, claveS);
+      cuenta.estados += f.lineas.length;
+      cuenta.movimientos += f.nuevos;
+      cuenta.movimientosYa += f.yaEstaban;
+      lineas.push(...f.lineas);
+      problemas.push(...f.avisos.map(a => `⚠️ ${a} (correo del ${c.fecha})`));
+      if (!f.lineas.length && !f.avisos.length && !f.reintentar) cuenta.ignorados++;
+      if (f.reintentar) cuenta.reintentar++;
+      else await marcar(f.avisos.length ? ETIQUETA_REVISAR : ETIQUETA_LISTO);
       continue;
     }
     const { operaciones, avisos } = await entender(c, claveS);
@@ -217,6 +278,7 @@ async function main() {
   if (imap) await imap.logout();
 
   console.log(`Registradas ${cuenta.registradas}, repetidas ${cuenta.repetidas}, de la línea base ${cuenta.base}, sin operaciones ${cuenta.ignorados}, para revisar ${cuenta.revisar}, por reintentar ${cuenta.reintentar}.`);
+  if (cuenta.estados) console.log(`Finanzas: ${cuenta.estados} estados de cuenta leídos, ${cuenta.movimientos} movimientos nuevos, ${cuenta.movimientosYa} ya estaban.`);
   if (simular) {
     for (const l of [...lineas, ...problemas]) console.log(`  ${l}`);
     return;
