@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { yahooFinance, withTimeout, yahooRequest } from '@/lib/marketData';
 import { rateLimit, RATE_LIMIT_MESSAGE } from '@/lib/rateLimit';
 import { TICKER_RE } from '@/lib/validation';
+import { agruparPorTicker } from '@/lib/posiciones';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
 const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
@@ -56,15 +57,21 @@ export async function POST(req: Request) {
     const now = Date.now();
     const oneYearAgo = new Date(now - ONE_YEAR_MS);
 
+    const fechaValida = (f?: string | null) => {
+      const d = f ? new Date(f) : null;
+      return d && !isNaN(d.getTime()) ? d : null;
+    };
+
+    // Varias compras de una misma acción son una sola posición: una consulta a Yahoo y una fila por acción
     const dividendData = await Promise.all(
-      portfolio.map(async (item) => {
+      agruparPorTicker(portfolio).map(async (pos) => {
         try {
           // Una sola llamada: precio actual + eventos de dividendos reales desde la fecha
-          // más antigua que necesitamos (compra o 12 meses atrás para el TTM).
-          const purchase = item.purchase_date ? new Date(item.purchase_date) : null;
-          const period1 = purchase && !isNaN(purchase.getTime()) && purchase < oneYearAgo ? purchase : oneYearAgo;
+          // más antigua que necesitamos (primera compra o 12 meses atrás para el TTM).
+          const primera = fechaValida(pos.primeraCompra);
+          const period1 = primera && primera < oneYearAgo ? primera : oneYearAgo;
 
-          const chart = await withTimeout(yahooFinance.chart(item.ticker, { period1, interval: '1mo', events: 'div' }, yahooRequest()), 10000, `Yahoo ${item.ticker}`);
+          const chart = await withTimeout(yahooFinance.chart(pos.ticker, { period1, interval: '1mo', events: 'div' }, yahooRequest()), 10000, `Yahoo ${pos.ticker}`);
           const price = chart.meta.regularMarketPrice as number | undefined;
           const dividends = chart.events?.dividends || [];
 
@@ -74,25 +81,27 @@ export async function POST(req: Request) {
             .reduce((sum, d) => sum + d.amount, 0);
           const divYield = price && price > 0 ? divRate / price : 0;
 
-          // Lo cobrado desde la compra, asumiendo la cantidad actual durante todo el período
-          const historicalReceived = purchase
-            ? dividends.filter(d => d.date >= purchase).reduce((sum, d) => sum + d.amount * item.cantidad, 0)
-            : 0;
+          // Lo cobrado: cada compra cuenta desde su propia fecha, con su cantidad
+          const historicalReceived = pos.lotes.reduce((total, lote) => {
+            const compra = fechaValida(lote.purchase_date);
+            if (!compra) return total;
+            return total + dividends.filter(d => d.date >= compra).reduce((sum, d) => sum + d.amount * Number(lote.cantidad), 0);
+          }, 0);
 
           return {
-            id: item.id,
-            ticker: item.ticker,
-            cantidad: item.cantidad,
-            precio_compra: item.precio_compra,
-            moneda: item.moneda,
+            id: pos.clave,
+            ticker: pos.ticker,
+            cantidad: pos.cantidad,
+            precio_compra: pos.precioPromedio,
+            moneda: pos.moneda,
             dividendYield: divYield,
-            personalYield: item.precio_compra > 0 ? divRate / item.precio_compra : divYield, // Yield on Cost
+            personalYield: pos.precioPromedio > 0 ? divRate / pos.precioPromedio : divYield, // Yield on Cost sobre el precio promedio
             dividendRate: divRate,
-            projectedAnnualIncome: divRate * item.cantidad,
+            projectedAnnualIncome: divRate * pos.cantidad,
             historicalReceived
           };
         } catch (e) {
-          console.error(`Error fetching dividends for ${item.ticker}:`, e);
+          console.error(`Error fetching dividends for ${pos.ticker}:`, e);
           return null;
         }
       })

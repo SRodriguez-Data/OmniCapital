@@ -9,6 +9,7 @@ import { usePortfolio } from '../context/PortfolioContext';
 import AssetSparkline from './AssetSparkline';
 import type { TimePeriod } from './AssetSparkline';
 import { useValorCartera } from './useValorCartera';
+import { agruparPorTicker } from '@/lib/posiciones';
 
 
 const COLORS_USD = ['#60a5fa', '#3b82f6', '#2563eb', '#1d4ed8', '#1e40af', '#1e3a8a'];
@@ -62,20 +63,23 @@ const COLORS_CLP = ['#34d399', '#10b981', '#059669', '#047857', '#065f46', '#064
   const totalInvestedCombinedCLP = totalInvestedCLP + (totalInvestedUSD * usdClpRate);
   const totalCurrentCombinedCLP = totalCurrentCLP + (totalCurrentUSD * usdClpRate);
 
-  const chartDataUSD = items.filter(i => i.moneda === 'USD').map((i, index) => ({
-    name: i.ticker,
-    value: i.cantidad * (currentPriceOf(i.ticker) ?? i.precio_compra),
+  // Varias compras de una misma acción se muestran como una sola posición (el detalle se ve al abrir la fila)
+  const posiciones = agruparPorTicker(items);
+
+  const chartDataUSD = posiciones.filter(p => p.moneda === 'USD').map((p, index) => ({
+    name: p.ticker,
+    value: p.cantidad * (currentPriceOf(p.ticker) ?? p.precioPromedio),
     fill: COLORS_USD[index % COLORS_USD.length]
   }));
 
-  const chartDataCLP = items.filter(i => i.moneda === 'CLP').map((i, index) => ({
-    name: i.ticker,
-    value: i.cantidad * (currentPriceOf(i.ticker) ?? i.precio_compra),
+  const chartDataCLP = posiciones.filter(p => p.moneda === 'CLP').map((p, index) => ({
+    name: p.ticker,
+    value: p.cantidad * (currentPriceOf(p.ticker) ?? p.precioPromedio),
     fill: COLORS_CLP[index % COLORS_CLP.length]
   }));
 
-  const toggleRow = (id: string) => {
-    setExpandedRows(prev => ({ ...prev, [id]: !prev[id] }));
+  const toggleRow = (clave: string) => {
+    setExpandedRows(prev => ({ ...prev, [clave]: !prev[clave] }));
   };
 
   const pnlColorUSD = totalPnL_USD >= 0 ? 'text-[#34d399]' : 'text-[#f87171]';
@@ -526,53 +530,103 @@ const COLORS_CLP = ['#34d399', '#10b981', '#059669', '#047857', '#065f46', '#064
             </tr>
           </thead>
           <tbody className="divide-y divide-zinc-200 dark:divide-[#27272a]">
-            {items.map((row) => {
-              const currentPrice = currentPriceOf(row.ticker);
-              const startPrice = startPriceFor(row);
-              const invested = row.cantidad * startPrice;
-              const currentVal = currentPrice !== undefined ? row.cantidad * currentPrice : undefined;
+            {posiciones.map((pos) => {
+              const currentPrice = currentPriceOf(pos.ticker);
+              // Cada compra parte de su propio precio (o del precio al inicio del período si se compró antes)
+              const invested = pos.lotes.reduce((s, l) => s + l.cantidad * startPriceFor(l), 0);
+              const startPrice = pos.cantidad > 0 ? invested / pos.cantidad : 0;
+              const currentVal = currentPrice !== undefined ? pos.cantidad * currentPrice : undefined;
               const pnlVal = currentVal !== undefined ? currentVal - invested : undefined;
               const pnlPct = pnlVal !== undefined && invested > 0 ? (pnlVal / invested) * 100 : undefined;
               const isWin = pnlVal !== undefined && pnlVal >= 0;
-              
+              const varias = pos.lotes.length > 1;
+              const abierta = !!expandedRows[pos.clave];
+
               return (
-                <React.Fragment key={row.id}>
-                  <tr className="hover:bg-white dark:bg-[#18181b] transition-colors cursor-pointer" onClick={() => toggleRow(row.id)}>
+                <React.Fragment key={pos.clave}>
+                  <tr className="hover:bg-white dark:bg-[#18181b] dark:hover:bg-[#27272a] transition-colors cursor-pointer" onClick={() => toggleRow(pos.clave)}>
                     <td className="py-2 px-4 text-center">
-                      {expandedRows[row.id] ? <ChevronUp className="w-4 h-4 text-zinc-500" /> : <ChevronDown className="w-4 h-4 text-zinc-500" />}
+                      {abierta ? <ChevronUp className="w-4 h-4 text-zinc-500" /> : <ChevronDown className="w-4 h-4 text-zinc-500" />}
                     </td>
-                    <td className="py-2 px-4 font-bold text-zinc-900 dark:text-[#e4e4e7]">{row.ticker}</td>
-                    <td className="py-2 px-4 text-right">{row.cantidad.toLocaleString('en-US', {maximumFractionDigits: 4})}</td>
-                    <td className="py-2 px-4 text-right">{row.purchase_date || '-'}</td>
-                    <td className="py-2 px-4 text-right">{fmtMoney(startPrice, row.moneda)}</td>
+                    <td className="py-2 px-4 font-bold text-zinc-900 dark:text-[#e4e4e7]">{pos.ticker}</td>
+                    <td className="py-2 px-4 text-right">{pos.cantidad.toLocaleString('en-US', {maximumFractionDigits: 4})}</td>
                     <td className="py-2 px-4 text-right">
-                      {currentPrice !== undefined ? fmtMoney(currentPrice, row.moneda) : <span className="text-zinc-500">N/A</span>}
+                      {pos.primeraCompra || '-'}
+                      {varias && <span className="block text-[10px] text-zinc-500">primera de {pos.lotes.length} compras</span>}
                     </td>
-                    <td className="py-2 px-4 text-right text-xs text-zinc-500">{row.moneda}</td>
-                    <td className="py-2 px-4 text-right">{fmtMoney(invested, row.moneda)}</td>
+                    <td className="py-2 px-4 text-right" title={varias ? 'Promedio ponderado de tus compras' : undefined}>{fmtMoney(startPrice, pos.moneda)}</td>
                     <td className="py-2 px-4 text-right">
-                      {currentVal !== undefined ? fmtMoney(currentVal, row.moneda) : <span className="text-zinc-500">N/A</span>}
+                      {currentPrice !== undefined ? fmtMoney(currentPrice, pos.moneda) : <span className="text-zinc-500">N/A</span>}
+                    </td>
+                    <td className="py-2 px-4 text-right text-xs text-zinc-500">{pos.moneda}</td>
+                    <td className="py-2 px-4 text-right">{fmtMoney(invested, pos.moneda)}</td>
+                    <td className="py-2 px-4 text-right">
+                      {currentVal !== undefined ? fmtMoney(currentVal, pos.moneda) : <span className="text-zinc-500">N/A</span>}
                     </td>
                     <td className={`py-2 px-4 text-right font-bold ${currentVal !== undefined ? (isWin ? 'text-[#34d399]' : 'text-[#f87171]') : 'text-zinc-500'}`}>
                       {pnlPct !== undefined ? `${isWin ? '+' : ''}${pnlPct.toFixed(2)}%` : 'N/A'}
                     </td>
                     <td className="py-2 px-4 text-center">
-                      <button onClick={(e) => { e.stopPropagation(); handleDelete(row.id); }} className="text-[#f87171] hover:text-[#b91c1c] text-xs font-bold border border-[#7f1d1d] px-2 py-1 rounded transition-colors">
-                        QUITAR
-                      </button>
+                      {varias ? (
+                        // Con varias compras se quita una a la vez, desde el detalle: así no se borran todas por error
+                        <button onClick={(e) => { e.stopPropagation(); toggleRow(pos.clave); }} aria-expanded={abierta} className="text-[#60a5fa] text-xs font-bold border border-[#1e3a8a] px-2 py-1 rounded transition-colors">
+                          {abierta ? 'OCULTAR' : 'VER COMPRAS'}
+                        </button>
+                      ) : (
+                        <button onClick={(e) => { e.stopPropagation(); handleDelete(pos.lotes[0].id); }} className="text-[#f87171] hover:text-[#b91c1c] text-xs font-bold border border-[#7f1d1d] px-2 py-1 rounded transition-colors">
+                          QUITAR
+                        </button>
+                      )}
                     </td>
                   </tr>
-                  {expandedRows[row.id] && (
+                  {abierta && (
                     <tr className="bg-zinc-100 dark:bg-[#111113]">
                       <td colSpan={11} className="p-4 border-t border-zinc-200 dark:border-[#27272a]">
-                        <AssetSparkline ticker={row.ticker} purchaseDate={row.purchase_date} period={period} />
+                        {varias && (
+                          <table className="mb-4 text-xs font-mono">
+                            <caption className="text-left text-[10px] uppercase tracking-wider text-zinc-500 mb-1">Compras de {pos.ticker}</caption>
+                            <thead className="text-zinc-500">
+                              <tr>
+                                <th className="py-1 pr-6 text-left font-semibold">Fecha</th>
+                                <th className="py-1 pr-6 text-right font-semibold">Cant.</th>
+                                <th className="py-1 pr-6 text-right font-semibold">{period === 'TOTAL' ? 'Precio Compra' : 'Precio Inicial'}</th>
+                                <th className="py-1 pr-6 text-right font-semibold">{period === 'TOTAL' ? 'Invertido' : 'Valor Inicial'}</th>
+                                <th className="py-1 pr-6 text-right font-semibold">P&L</th>
+                                <th className="py-1"></th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {pos.lotes.map(lote => {
+                                const base = lote.cantidad * startPriceFor(lote);
+                                const pct = currentPrice !== undefined && base > 0 ? ((lote.cantidad * currentPrice - base) / base) * 100 : undefined;
+                                return (
+                                  <tr key={lote.id}>
+                                    <td className="py-1 pr-6">{lote.purchase_date || '-'}</td>
+                                    <td className="py-1 pr-6 text-right">{lote.cantidad.toLocaleString('en-US', {maximumFractionDigits: 4})}</td>
+                                    <td className="py-1 pr-6 text-right">{fmtMoney(startPriceFor(lote), pos.moneda)}</td>
+                                    <td className="py-1 pr-6 text-right">{fmtMoney(base, pos.moneda)}</td>
+                                    <td className={`py-1 pr-6 text-right font-bold ${pct === undefined ? 'text-zinc-500' : pct >= 0 ? 'text-[#34d399]' : 'text-[#f87171]'}`}>
+                                      {pct !== undefined ? `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%` : 'N/A'}
+                                    </td>
+                                    <td className="py-1">
+                                      <button onClick={() => handleDelete(lote.id)} className="text-[#f87171] hover:text-[#b91c1c] text-[10px] font-bold border border-[#7f1d1d] px-2 py-0.5 rounded transition-colors">
+                                        QUITAR
+                                      </button>
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        )}
+                        <AssetSparkline ticker={pos.ticker} purchaseDate={pos.primeraCompra} period={period} />
                       </td>
                     </tr>
                   )}
                 </React.Fragment>
               );
             })}
-            {items.length === 0 && (
+            {posiciones.length === 0 && (
               <tr><td colSpan={11} className={`py-8 text-center ${errorCartera ? 'text-[#f87171]' : 'text-zinc-500 dark:text-[#71717a]'}`}>{errorCartera ?? 'Portafolio vacío.'}</td></tr>
             )}
           </tbody>

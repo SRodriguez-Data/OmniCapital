@@ -437,10 +437,10 @@ export default function Terminal({
                 <option value="" disabled>
                   Ver instrumento
                 </option>
-                {items
-                  .filter((x) => symbols.includes(x.ticker))
-                  .map((x) => (
-                    <option key={x.id}>{x.ticker}</option>
+                {[...new Set(items.map((x) => x.ticker))]
+                  .filter((t) => symbols.includes(t))
+                  .map((t) => (
+                    <option key={t}>{t}</option>
                   ))}
               </select>
             )}

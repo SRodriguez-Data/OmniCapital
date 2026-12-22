@@ -402,7 +402,7 @@ function Patrimonio({cuentas,rows,third}: {cuentas:Cuenta[];rows:Movimiento[];th
       {c.share&&<small>Al {c.share.date}{c.share.remaining?" · "+c.share.remaining+" cuotas pendientes a esa fecha":""}. El total neto descuenta solo tu parte.</small>}
     </div>)}
     {bolsa == null ? <small>{error || (loading ? "Cargando cartera…" : sinHistoria || sinPrecios ? "Faltan cotizaciones o tipo de cambio." : "Esperando cotizaciones y tipo de cambio…")}</small> :
-      <small>Mi portafolio · {items.length} posiciones{usaCierre ? " · Incluye precios de cierre" : ""}
+      <small>Mi portafolio · {new Set(items.map(i=>i.ticker)).size} posiciones{usaCierre ? " · Incluye precios de cierre" : ""}
       {resultado != null && costo ? " · Resultado sobre el costo " + pesos(resultado) + " (" + (resultado/costo).toLocaleString("es-CL",{style:"percent",maximumFractionDigits:2}) + ")" : items.length ? " · Rentabilidad pendiente de datos de compra" : ""}</small>}
     {neto == null && <small>Revisa los saldos y las deudas compartidas para calcular el total. El ahorro invertido ya incluye la rentabilidad.</small>}
   </article>

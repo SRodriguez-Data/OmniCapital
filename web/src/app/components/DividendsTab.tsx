@@ -147,7 +147,7 @@ export default function DividendsTab() {
           </thead>
           <tbody className="divide-y divide-zinc-200 dark:divide-[#27272a]">
             {items.map((row) => (
-              <tr key={row.id} className="hover:bg-white dark:bg-[#18181b] transition-colors">
+              <tr key={row.id} className="hover:bg-white dark:bg-[#18181b] dark:hover:bg-[#27272a] transition-colors">
                 <td className="py-3 px-4 font-bold text-zinc-900 dark:text-[#e4e4e7]">{row.ticker}</td>
                 <td className="py-3 px-4 text-right text-zinc-600 dark:text-[#a1a1aa]">{row.cantidad}</td>
                 <td className="py-3 px-4 text-right text-zinc-600 dark:text-[#a1a1aa]">
