@@ -199,6 +199,21 @@ svg.lucide {
 @media (max-width: 374px) {
   .portada-nav a[aria-label="OmniCapital"] > span, .dual > header h1 { display: none; }
 }
+/* La franja de la hora y la batería en el iPhone: un fondo sólido fijo para que al bajar el contenido no pase por
+   debajo del reloj (se veía negro y borroso). En la app instalada esa franja tiene letras blancas: va siempre oscura. */
+.dual::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: env(safe-area-inset-top, 0px);
+  background: #f4f4f5;
+  z-index: 60;
+  pointer-events: none;
+}
+.dark .dual::before { background: #09090b; }
+@media (display-mode: standalone) {
+  .dual::before { background: #09090b; }
+}
 @media (max-height: 700px) {
   .acceso { gap: 8px; padding-block: calc(var(--borde-superior) + 4px) calc(var(--borde-inferior) + 12px); }
   .acceso header { padding-top: 14px; }
