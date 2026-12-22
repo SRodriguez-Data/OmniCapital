@@ -7,7 +7,8 @@ import { AvisoWallet, compraWallet } from "@/lib/finanzas/wallet";
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
 const json = (data: object, status = 200) =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
-const fail = (error: string, status = 400) => json({ error }, status);
+// "mensaje" repite el error para que el atajo del iPhone muestre siempre el mismo campo
+const fail = (error: string, status = 400) => json({ error, mensaje: error }, status);
 
 export async function POST(request: Request) {
   const token = request.headers
