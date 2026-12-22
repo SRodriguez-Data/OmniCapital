@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { createHash, randomBytes } from "node:crypto";
 import { clasificar, type Entrada } from "@/lib/finanzas/motor";
 import { comprobante, validar } from "@/lib/finanzas/cartola";
+import { AvisoWallet, compraWallet } from "@/lib/finanzas/wallet";
 
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
 const json = (data: object, status = 200) =>
@@ -113,18 +114,28 @@ export async function POST(request: Request) {
     } else if (body.action)
       return fail("La clave solo permite registrar movimientos.", 403);
     let entries: Entrada[];
-    try {
-      const list =
-        typeof body.text === "string"
-          ? [comprobante(body.text)]
-          : (body.rows ?? [body]);
-      if (!Array.isArray(list) || !list.length || list.length > (key ? 1 : 500))
-        return fail("Cantidad de movimientos inválida.");
-      entries = list.map(validar);
-    } catch {
-      return fail(
-        "Revisa fecha, monto CLP, tipo y glosa. Para texto usa un comprobante con un único monto.",
-      );
+    // Compra con Apple Pay desde Atajos: { comercio, monto } tal como los muestra Wallet
+    const wallet = body.comercio !== undefined || body.monto !== undefined;
+    if (wallet) {
+      try {
+        entries = [compraWallet(body)];
+      } catch (e) {
+        return fail(e instanceof AvisoWallet ? e.message : "Revisa el comercio y el importe.");
+      }
+    } else {
+      try {
+        const list =
+          typeof body.text === "string"
+            ? [comprobante(body.text)]
+            : (body.rows ?? [body]);
+        if (!Array.isArray(list) || !list.length || list.length > (key ? 1 : 500))
+          return fail("Cantidad de movimientos inválida.");
+        entries = list.map(validar);
+      } catch {
+        return fail(
+          "Revisa fecha, monto CLP, tipo y glosa. Para texto usa un comprobante con un único monto.",
+        );
+      }
     }
     const [categories, rules, examples] = await Promise.all([
       db
@@ -170,7 +181,19 @@ export async function POST(request: Request) {
       })
       .select("id")
       .throwOnError();
-    return json({ saved: data.length, duplicates: rows.length - data.length });
+    const saved = data.length;
+    if (wallet) {
+      const e = entries[0];
+      const monto = "$" + e.amount.toLocaleString("es-CL");
+      return json({
+        saved,
+        duplicates: rows.length - saved,
+        mensaje: saved
+          ? `Guardado en Finanzas: ${monto} en ${e.raw_description}`
+          : `Ya estaba en Finanzas: ${monto} en ${e.raw_description}`,
+      });
+    }
+    return json({ saved, duplicates: rows.length - saved });
   } catch (error) {
     return error instanceof SyntaxError
       ? fail("JSON inválido.")

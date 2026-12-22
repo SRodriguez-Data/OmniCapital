@@ -190,3 +190,37 @@ test("huella: es la misma de la importación de la app y cambia con cada repetic
   assert.notEqual(huella(e, 1), huella(e));
   assert.notEqual(huella(e, 1), huella(e, 2));
 });
+
+test("porGuardar: lo anotado al momento con otro nombre (Apple Pay) se reconoce por monto y fecha dentro del período", () => {
+  const periodo = { desde: "2026-11-01", hasta: "2026-11-30" };
+  const estado = [
+    { date: "2026-11-03", type: "expense" as const, amount: 3500, raw_description: "STARBUCKS COSTANERA" },
+    { date: "2026-11-10", type: "expense" as const, amount: 12500, raw_description: "LIDER EXPRESS VINA" },
+  ];
+  const alMomento = [
+    { date: "2026-11-03", type: "expense" as const, amount: 3500, raw_description: "Starbucks" },
+    { date: "2026-11-08", type: "expense" as const, amount: 12500, raw_description: "Lider" },
+  ];
+  assert.deepEqual(porGuardar(estado, alMomento, periodo), []);
+  // Sin el período (o a más de 3 días, o fuera del período) no se reconoce: mejor repetido que perdido
+  assert.equal(porGuardar(estado, alMomento).length, 2);
+  assert.equal(porGuardar(estado, [{ ...alMomento[1], date: "2026-11-14" }], periodo).length, 2);
+  assert.equal(porGuardar([{ ...estado[0], date: "2026-11-30" }], [{ ...alMomento[0], date: "2026-12-01" }], periodo).length, 1);
+  // Otro monto u otro tipo es otro movimiento
+  assert.equal(porGuardar([estado[0]], [{ ...alMomento[0], amount: 3600 }], periodo).length, 1);
+  assert.equal(porGuardar([estado[0]], [{ ...alMomento[0], type: "income" }], periodo).length, 1);
+});
+
+test("porGuardar: con montos repetidos gana la fecha más cercana y lo que sobra es nuevo", () => {
+  const periodo = { desde: "2026-11-01", hasta: "2026-11-30" };
+  const a = { date: "2026-11-03", type: "expense" as const, amount: 5000, raw_description: "PANADERIA" };
+  const b = { date: "2026-11-05", type: "expense" as const, amount: 5000, raw_description: "FARMACIA" };
+  const guardado = { date: "2026-11-05", type: "expense" as const, amount: 5000, raw_description: "Farmacia Centro" };
+  assert.deepEqual(porGuardar([a, b], [guardado], periodo), [a]);
+  // Dos cafés en el estado y uno anotado al momento: falta uno
+  const cafe = { date: "2026-11-03", type: "expense" as const, amount: 3500, raw_description: "STARBUCKS COSTANERA" };
+  assert.equal(porGuardar([cafe, { ...cafe }], [{ ...cafe, raw_description: "Starbucks" }], periodo).length, 1);
+  // Una cuota no se calza por cercanía: su fecha es el vencimiento
+  const cuota = { date: "2026-11-05", type: "expense" as const, amount: 5000, raw_description: "C LIBRERIA SOL", cuota: { n: 1, de: 3 } };
+  assert.equal(porGuardar([cuota], [guardado], periodo).length, 1);
+});

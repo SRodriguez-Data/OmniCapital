@@ -17,23 +17,44 @@ type Guardado = Pick<Entrada, "date" | "type" | "amount" | "raw_description">;
 const letras = (s: string) => normalizar(s).replace(/[^A-Z]/g, "");
 const comercio = (s: string) => letras(patron(s.replace(/^\s*C\s+/i, "")));
 
+/** Días entre dos fechas YYYY-MM-DD */
+const dias = (a: string, b: string) => Math.round(Math.abs(Date.parse(a) - Date.parse(b)) / 864e5);
+/** Lo anotado al momento (Apple Pay o a mano) se reconoce hasta estos días de distancia del estado de cuenta */
+const DIAS_AL_MOMENTO = 3;
+
 /**
  * Los movimientos del estado que todavía no están guardados. Uno ya guardado (misma fecha, tipo y monto, y el mismo
  * comercio) se descuenta una sola vez, así dos compras iguales el mismo día cuentan como dos. Una cuota es una por
  * compra y por mes de pago: se reconoce aunque esté guardada con otro día de ese mes.
+ *
+ * Con el período del documento, lo anotado al momento con otro nombre (Apple Pay dice "Lider" y el banco "LIDER EXPRESS
+ * VINA") también se reconoce: mismo tipo y monto, dentro del período y a pocos días, primero el más cercano. Solo se
+ * miran filas del mismo período para no llevarse una que es de otro estado de cuenta.
  */
-export function porGuardar(movimientos: MovimientoBanco[], guardados: Guardado[]): MovimientoBanco[] {
+export function porGuardar(movimientos: MovimientoBanco[], guardados: Guardado[], periodo?: { desde: string; hasta: string }): MovimientoBanco[] {
   const usados = new Set<number>();
   const toma = (ok: (g: Guardado) => boolean) => {
     const i = guardados.findIndex((g, j) => !usados.has(j) && ok(g));
     if (i >= 0) usados.add(i);
     return i >= 0;
   };
-  // Primero los exactos, para que una cuota no se lleve una fila que calza exacto con otro movimiento
-  const exactos = movimientos.map(m => toma(g =>
+  // Primero los exactos, para que una cuota o lo anotado al momento no se lleve una fila que calza exacto con otro
+  const listo = movimientos.map(m => toma(g =>
     g.date === m.date && g.type === m.type && g.amount === m.amount && letras(g.raw_description) === letras(m.raw_description)));
-  return movimientos.filter((m, i) => !exactos[i] && !(m.cuota && toma(g =>
-    g.type === m.type && g.amount === m.amount && g.date.slice(0, 7) === m.date.slice(0, 7) && comercio(g.raw_description) === comercio(m.raw_description))));
+  movimientos.forEach((m, i) => {
+    if (!listo[i] && m.cuota) listo[i] = toma(g =>
+      g.type === m.type && g.amount === m.amount && g.date.slice(0, 7) === m.date.slice(0, 7) && comercio(g.raw_description) === comercio(m.raw_description));
+  });
+  if (periodo) {
+    const dentro = (g: Guardado) => g.date >= periodo.desde && g.date <= periodo.hasta;
+    for (let d = 0; d <= DIAS_AL_MOMENTO; d++) {
+      movimientos.forEach((m, i) => {
+        if (!listo[i] && !m.cuota) listo[i] = toma(g =>
+          g.type === m.type && g.amount === m.amount && dentro(g) && dias(g.date, m.date) === d);
+      });
+    }
+  }
+  return movimientos.filter((_, i) => !listo[i]);
 }
 
 const finDeMes = (fecha: string) => {
@@ -64,7 +85,7 @@ export async function importarEstado(db: SupabaseClient, usuario: string, cuenta
     .eq("user_id", usuario).eq("account_id", cuenta)
     .gte("date", fechas[0]).lte("date", fechas.at(-1)!)
     .throwOnError();
-  const nuevos = porGuardar(movimientos, guardados ?? []);
+  const nuevos = porGuardar(movimientos, guardados ?? [], estado);
   const yaEstaban = movimientos.length - nuevos.length;
   if (simular || !nuevos.length) return { nuevos, yaEstaban, guardados: 0 };
 

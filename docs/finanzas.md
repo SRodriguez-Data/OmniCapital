@@ -43,6 +43,18 @@ Sin fecha se usa el día actual en Santiago. Si el banco informa más de un mont
 
 Los tipos son `expense`, `income` y `transfer` (enviada). La respuesta indica cuántos registros se guardaron y cuántos se omitieron. La clave personal solo permite capturar un movimiento por petición. La aplicación web no lee el buzón; los estados de cuenta mensuales los lee el bot del correo (abajo).
 
+## Compras con Apple Pay (automático)
+
+Si pagas con el iPhone, cada compra se anota sola en el momento. En Atajos crea una automatización personal de tipo **Transacción** (en iOS 26 se llama **Wallet**), elige la tarjeta y marca «Ejecutar inmediatamente». Su única acción es Obtener contenido de URL hacia `/api/transactions/ingest`, método POST, encabezado `X-API-Key` con la clave de la cuenta de esa tarjeta y cuerpo JSON con dos campos de texto tomados de la entrada del atajo:
+
+```json
+{"comercio":"<Comerciante>","monto":"<Importe>"}
+```
+
+El importe se acepta tal como lo muestra Wallet (`$12.500`, `CLP 12.500`). Queda como gasto del día, hora de Santiago. La respuesta trae `mensaje` («Guardado en Finanzas: $12.500 en Lider») para mostrarlo como notificación si quieres. Una compra en otra moneda se rechaza: entra en pesos con el estado de cuenta. Usa una automatización por tarjeta, cada una con la clave de su cuenta.
+
+Atajos solo se activa con pagos sin contacto. Lo que pagues con la tarjeta física o por internet entra con el estado de cuenta del mes. Cuando llega ese estado, una compra ya anotada al momento se reconoce aunque el banco escriba distinto el comercio: mismo tipo y monto, dentro del período del documento y hasta 3 días de diferencia, primero la más cercana. No se duplica.
+
 ## Estados de cuenta por correo (CMR y Banco Falabella)
 
 El bot del correo (`web/scripts/leer-correo.ts`, cada 3 horas en GitHub Actions) también lee los estados de cuenta que los bancos mandan una vez al mes y pasa sus movimientos a Finanzas:
